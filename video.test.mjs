@@ -3,7 +3,9 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...(process.env.GENESIS_CHROME_PATH
+    ? { executablePath: process.env.GENESIS_CHROME_PATH }
+    : { channel: "chrome" }),
   args: ["--enable-unsafe-swiftshader"],
 });
 const base = process.env.GENESIS_URL || "http://localhost:5173";

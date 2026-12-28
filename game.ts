@@ -474,7 +474,7 @@ export async function start(canvas: HTMLCanvasElement) {
     t += dt;
     delta = dt;
     advance(dt);
-    tick(dt, t);
+    tick(dt);
     const { world: w, god, config } = state();
     const down = (k: string) => Number(!config && !typing() && keys.has(k));
     const fly = w.fly || god,

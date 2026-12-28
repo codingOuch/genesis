@@ -2,7 +2,9 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const base = process.env.GENESIS_URL || "http://localhost:5173";
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...(process.env.GENESIS_CHROME_PATH
+    ? { executablePath: process.env.GENESIS_CHROME_PATH }
+    : { channel: "chrome" }),
   args: ["--enable-unsafe-swiftshader"],
 });
 try {

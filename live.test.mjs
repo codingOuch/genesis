@@ -22,7 +22,9 @@ assert.ok(["motion", "pair", "reference", "frame"].includes(mode));
 const out = mode === "motion" ? ".checks/live" : ".checks/live-" + mode;
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...(process.env.GENESIS_CHROME_PATH
+    ? { executablePath: process.env.GENESIS_CHROME_PATH }
+    : { channel: "chrome" }),
   args: ["--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 850 } });

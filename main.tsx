@@ -28,6 +28,7 @@ import { start, view, keys } from "./game";
 import { create, cancel } from "./ai";
 import { config } from "./connection";
 import { ModelSettings } from "./ModelSettings";
+import { SaveSlots, WorldRules, weatherName } from "./WorldStatus";
 import { film, showDirector } from "./director";
 import { jobs } from "./video/render";
 import "./style.css";
@@ -37,13 +38,17 @@ const Director = lazy(async () => ({
 function App() {
   const filming = film((s) => s.open);
   const job = jobs((s) => s.stage);
-  const { world: w, msg, busy, ready, god, config: open } = ui();
+  const { world: w, msg, busy, ready, god, config: open, saveSlot } = ui();
   const [line, write] = useState("");
   useEffect(() => {
     const openSettings = () => {
       if (location.hash === "#settings") {
         patch({ config: true });
-        history.replaceState(null, "", location.pathname);
+        history.replaceState(
+          null,
+          "",
+          location.origin + location.pathname + location.search,
+        );
       }
     };
     openSettings();
@@ -102,6 +107,7 @@ function App() {
         <i />
         <span>
           <Icon size={19} />
+          <span aria-label="当前天气">{weatherName(w.weather)}</span>
           {[Math.floor(w.time) % 24, Math.floor(w.time * 60) % 60]
             .map((n) => String(n).padStart(2, "0"))
             .join(":")}
@@ -121,11 +127,16 @@ function App() {
         </button>
         {[
           [god ? "第一人称 V" : "上帝视角 V", god ? Eye : ScanEye, view],
-          ["保存世界", Save, save],
+          ["保存世界", Save, () => save()],
           ["世界设置", Settings2, () => patch({ config: true })],
         ].map(([title, I, click]: any) => (
           <button key={title} title={title} aria-label={title} onClick={click}>
             <I />
+            {title === "保存世界" && (
+              <span className="slot-number" aria-hidden="true">
+                {saveSlot}
+              </span>
+            )}
           </button>
         ))}
       </nav>
@@ -139,6 +150,12 @@ function App() {
           <MapPin />
           <span id="coords">X 0 Y 2 Z 24</span>
         </div>
+        {w.rules.length > 0 && (
+          <div className="rule-badge">
+            {w.rules.length} 条世界法则 ·{" "}
+            {w.dayLength ? "持续演化" : "昼夜暂停"}
+          </div>
+        )}
       </aside>
       <footer>
         {(msg || !ready) && (
@@ -210,6 +227,8 @@ function App() {
                 </button>
               ))}
             </div>
+            <SaveSlots />
+            <WorldRules />
             <label>
               世界时间 · {Math.floor(w.time)} 时
               <input

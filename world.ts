@@ -3,10 +3,10 @@ import Ajv from "ajv";
 import { get, set } from "idb-keyval";
 import { random, height, type Entity, type Land } from "./land";
 import { planShot, reframe, type Shot } from "./cinema";
+import { advanceClock, type Rule } from "./simulation";
 export const poses = new Map<string, { x: number; z: number; yaw: number }>();
 const spawn = { x: 0, z: 24, y: 1.9, yaw: 0, pitch: 0 };
 export const player = { ...spawn };
-type Rule = { trigger: string; interval: number; weather: string };
 export type World = Land & {
   entities: Entity[];
   shots?: Shot[];
@@ -18,6 +18,7 @@ export type World = Land & {
   fly: boolean;
   rules: Rule[];
   dayLength: number;
+  simulationSeconds?: number;
   seq: number;
   focus?: string;
 };
@@ -35,8 +36,20 @@ const base: World = {
   fly: false,
   rules: [],
   dayLength: 0,
+  simulationSeconds: 0,
   seq: 100,
 };
+export const SAVE_SLOTS = [1, 2, 3] as const;
+export type SaveSlot = (typeof SAVE_SLOTS)[number];
+function readSaveSlot(): SaveSlot {
+  try {
+    const slot = Number(localStorage.getItem("genesis.activeSlot"));
+    if (slot === 2 || slot === 3) return slot;
+  } catch {
+    /* Storage may be disabled. */
+  }
+  return 1;
+}
 export const ui = create(() => ({
   world: base,
   god: false,
@@ -47,6 +60,7 @@ export const ui = create(() => ({
   revision: 0,
   version: 0,
   historyBranch: 0,
+  saveSlot: readSaveSlot(),
 }));
 export const state = ui.getState,
   patch = ui.setState;
@@ -366,13 +380,16 @@ export function run(ops: Op[], source = state().world, apply = true) {
         break;
       }
       case "setTime":
-        w.time = a.hour;
+        w.time = a.hour % 24;
         break;
       case "setDayCycle":
         w.dayLength = a.seconds;
         break;
       case "createRule":
-        w.rules = [...w.rules, a as Rule];
+        w.rules = [
+          ...w.rules,
+          { ...(a as Rule), startsAt: w.simulationSeconds ?? 0 },
+        ];
         break;
       case "clearRules":
         w.rules = [];
@@ -426,26 +443,87 @@ export function editShots(shots: Shot[]) {
   if (shots.length > 32) throw Error("每个世界最多保存 32 个镜头");
   commit({ ...state().world, shots });
 }
+// Slot 1 deliberately retains the legacy IndexedDB key; no migration or
+// overwrite of an existing save is necessary when upgrading.
+const slotKey = (slot: SaveSlot) =>
+  slot === 1 ? "genesis1" : `genesis.slot.${slot}`;
+export function selectSaveSlot(slot: SaveSlot) {
+  if (!SAVE_SLOTS.includes(slot)) return;
+  patch({ saveSlot: slot });
+  try {
+    localStorage.setItem("genesis.activeSlot", String(slot));
+  } catch {
+    /* optional */
+  }
+}
+type SaveData = {
+  world: World;
+  player: typeof player;
+  poses: typeof poses;
+  savedAt?: number;
+};
+export type SaveInfo = {
+  slot: SaveSlot;
+  savedAt?: number;
+  entities: number;
+  shots: number;
+};
+export async function listSaveSlots(): Promise<(SaveInfo | null)[]> {
+  return Promise.all(
+    SAVE_SLOTS.map(async (slot) => {
+      const data = await get<SaveData>(slotKey(slot));
+      if (!data?.world) return null;
+      return {
+        slot,
+        savedAt: data.savedAt,
+        entities: data.world.entities.length,
+        shots: data.world.shots?.length ?? 0,
+      };
+    }),
+  );
+}
 export async function save() {
+  const { saveSlot, world } = state();
   try {
     await set(
-      "genesis1",
-      structuredClone({ world: state().world, player, poses }),
+      slotKey(saveSlot),
+      structuredClone({ world, player, poses, savedAt: Date.now() }),
     );
-    say("世界已保存到本机");
+    say(`世界已保存到本机 · 存档 ${saveSlot}`);
+    return true;
   } catch {
     say("存档失败，请检查浏览器存储权限");
+    return false;
   }
 }
 export async function restore() {
-  const data = await get("genesis1").catch(() => null);
-  if (!data) return say("暂无存档");
+  const slot = state().saveSlot;
+  let data: SaveData | undefined;
+  try {
+    data = await get<SaveData>(slotKey(slot));
+  } catch {
+    say("读档失败，请检查浏览器存储权限");
+    return false;
+  }
+  if (!data?.world) {
+    say(`存档 ${slot} 暂无存档`);
+    return false;
+  }
   poses.clear();
-  data.poses?.forEach((v: any, k: string) => poses.set(k, v));
+  data.poses?.forEach((v, k) => poses.set(k, v));
   Object.assign(player, data.player);
-  commit(data.world);
-  patch({ revision: state().revision + 1, god: false });
-  say("已恢复存档");
+  // Undo history belongs to the current editing session, not another slot.
+  past.length = 0;
+  future.length = 0;
+  patch((s) => ({
+    world: data!.world,
+    revision: s.revision + 1,
+    version: s.version + 1,
+    historyBranch: s.historyBranch + 1,
+    god: false,
+  }));
+  say(`已恢复存档 ${slot}`);
+  return true;
 }
 export function reset() {
   poses.clear();
@@ -453,20 +531,8 @@ export function reset() {
   commit(base);
   patch({ revision: state().revision + 1, god: false });
 }
-export function tick(dt: number, elapsed: number) {
-  const w = state().world,
-    time = (w.time + (24 * dt) / Math.max(30, w.dayLength)) % 24;
-  let weather = w.weather;
-  for (const r of w.rules) {
-    const hour = r.trigger === "sunrise" ? 6 : 18;
-    if (
-      r.trigger === "interval"
-        ? Math.floor(elapsed / r.interval) >
-          Math.floor((elapsed - dt) / r.interval)
-        : w.dayLength && w.time < hour && time >= hour
-    )
-      weather = r.weather;
-  }
-  if (w.dayLength || weather !== w.weather)
-    patch({ world: { ...w, time: w.dayLength ? time : w.time, weather } });
+export function tick(dt: number) {
+  const w = state().world;
+  const next = advanceClock(w, dt);
+  if (next !== w) patch({ world: next });
 }

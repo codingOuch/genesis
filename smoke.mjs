@@ -1,7 +1,9 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...(process.env.GENESIS_CHROME_PATH
+    ? { executablePath: process.env.GENESIS_CHROME_PATH }
+    : { channel: "chrome" }),
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
@@ -84,20 +86,41 @@ try {
         ).state().busy,
     );
   };
-  const hold = async (k, t) => {
-    await page.keyboard.down(k);
-    await page.waitForTimeout(t);
-    await page.keyboard.up(k);
+  const holdUntil = async (key, axis, target, direction) => {
+    await page.keyboard.down(key);
+    try {
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        const actual = (await world()).player[axis];
+        if (direction === "above" ? actual > target : actual < target)
+          return actual;
+        await page.waitForTimeout(100);
+      }
+      throw Error(`Timed out waiting for ${axis} ${direction} ${target}`);
+    } finally {
+      await page.keyboard.up(key);
+    }
   };
   await page.waitForTimeout(850);
   console.log("fps", await page.locator("canvas").getAttribute("data-fps"));
   await page.screenshot({ path: ".checks/preview.jpg", quality: 94 });
-  await page.mouse.click(640, 360);
-  await page.waitForFunction(() => !!document.pointerLockElement);
-  await page.mouse.move(701, 399);
-  await page.waitForTimeout(100);
+  // Pointer lock is asynchronous and software Chromium may drop the first
+  // relative event. Retry actual pointer capture, never synthesize yaw.
+  for (
+    let attempt = 0;
+    attempt < 3 && (await world()).player.yaw === 0;
+    attempt++
+  ) {
+    await page.mouse.click(640, 360);
+    await page.waitForFunction(() => !!document.pointerLockElement);
+    for (let i = 0; i < 4 && (await world()).player.yaw === 0; i++) {
+      await page.mouse.move(701 + i * 11, 399 + i * 4, { steps: 4 });
+      await page.waitForTimeout(250);
+    }
+    await page.evaluate(() => document.exitPointerLock());
+    await page.waitForFunction(() => !document.pointerLockElement);
+  }
   assert.notEqual((await world()).player.yaw, 0);
-  await page.evaluate(() => document.exitPointerLock());
   await page.reload();
   await page.waitForSelector("canvas[data-fps]");
   await page.getByTitle("世界设置").click();
@@ -109,7 +132,10 @@ try {
   assert.equal((await world()).world.entities.at(-1).scale, 1.5);
   await cmd("非法操作测试");
   assert.equal((await world()).world.weather, "snow");
-  await hold("w", 1200);
+  await holdUntil("w", "z", 22.8, "below");
+  await page.keyboard.down("w");
+  await page.waitForTimeout(800);
+  await page.keyboard.up("w");
   const z = (await world()).player.z;
   console.log("blocked z", z);
   assert.ok(z > 21.8 && z < 23);
@@ -121,22 +147,24 @@ try {
   assert.equal((await world()).world.entities.at(-1).scale, 1.5);
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+z");
-  await hold("w", 900);
+  await holdUntil("w", "z", 21, "below");
   assert.ok((await world()).player.z < 21);
   const y = (await world()).player.y;
-  await hold("Space", 320);
+  await holdUntil("Space", "y", y + 0.4, "above");
   console.log("jump", y, (await world()).player.y);
   assert.ok((await world()).player.y > y + 0.4);
   await page.keyboard.press("f");
-  await hold("Space", 600);
-  assert.ok((await world()).player.y > y + 4);
+  assert.equal((await world()).world.fly, true);
+  const flightHeight = await holdUntil("Space", "y", y + 4, "above");
+  assert.ok(flightHeight > y + 4);
+  assert.equal((await world()).world.fly, true);
   await page.keyboard.press("v");
   assert.equal((await world()).god, true);
   await page.reload();
   await page.waitForSelector("canvas[data-fps]");
   await page.getByTitle("世界设置").click();
-  await page.getByText("读档").click();
-  await page.waitForTimeout(900);
+  await page.getByRole("button", { name: "读档", exact: true }).click();
+  await page.getByText(/已恢复存档/).waitFor();
   assert.equal((await world()).world.entities.at(-1).scale, 1.5);
   await page.evaluate(async () => {
     const { run } = await import(

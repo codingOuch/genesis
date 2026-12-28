@@ -521,12 +521,14 @@ section .useLocal {
   color: #416084;
   background: #eef5fe;
 }
-.objects {
+.objects,
+.world-rules {
   margin-top: 15px;
   color: #526777;
   font-size: 13px;
 }
-.objects summary {
+.objects summary,
+.world-rules summary {
   cursor: pointer;
 }
 .objects > div {
@@ -580,4 +582,61 @@ section .useLocal {
   .studio aside {
     bottom: 150px;
   }
+}
+
+/* The active save location is explicit; old saves remain in slot one. */
+.slot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.slot-grid button {
+  width: 100%;
+  height: auto;
+  min-height: 65px;
+  padding: 7px 5px;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  border-radius: 9px;
+}
+.slot-grid button[aria-pressed="true"] {
+  border-color: #ffdb91;
+  background: #425960c9;
+}
+.slot-grid button span {
+  font-size: 10px;
+  opacity: 0.8;
+}
+.world-rules ol {
+  padding-left: 19px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: #cbd4d4;
+}
+.rule-badge {
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+nav button {
+  position: relative;
+}
+.slot-number {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font:
+    10px Consolas,
+    monospace;
+  opacity: 0.8;
+}
+.studio .slot-grid button[aria-pressed="true"] {
+  color: #fff;
+  background: #354a5b;
+  border-color: #354a5b;
+}
+.studio .world-rules ol {
+  color: #536171;
 }

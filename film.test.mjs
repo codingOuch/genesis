@@ -4,7 +4,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 
 const live = process.env.GENESIS_COMFY_RENDER === "1";
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...(process.env.GENESIS_CHROME_PATH
+    ? { executablePath: process.env.GENESIS_CHROME_PATH }
+    : { channel: "chrome" }),
   args: ["--enable-unsafe-swiftshader"],
 });
 await mkdir(".checks", { recursive: true });

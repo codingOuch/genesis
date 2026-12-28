@@ -42,16 +42,28 @@ try {
   );
   console.log("Passed private directory and loopback proxy checks");
   for (const filename of [
+    "simulation.test.mjs",
+    "rules.test.mjs",
     "smoke.mjs",
     "connection.test.mjs",
     "flow.mjs",
     "film.test.mjs",
     "video.test.mjs",
   ]) {
-    const test = spawn(process.execPath, [filename], {
-      env: { ...process.env, GENESIS_URL: endpoint, GENESIS_COMFY_RENDER: "0" },
-      stdio: "inherit",
-    });
+    const test = spawn(
+      process.execPath,
+      filename === "simulation.test.mjs"
+        ? ["--experimental-strip-types", filename]
+        : [filename],
+      {
+        env: {
+          ...process.env,
+          GENESIS_URL: endpoint,
+          GENESIS_COMFY_RENDER: "0",
+        },
+        stdio: "inherit",
+      },
+    );
     const exitCode = await new Promise((resolve, reject) => {
       test.on("error", reject);
       test.on("exit", resolve);
