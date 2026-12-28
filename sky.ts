@@ -2,6 +2,66 @@ import * as T from "three";
 import { random } from "./land";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Art } from "./art";
+
+// The foothills start outside the editable square. This gives the horizon
+// depth without putting procedural trees or collisions in the player's set.
+function foothills() {
+  const group = new T.Group(),
+    trees = new Art(),
+    rand = random(183);
+  const vertices: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  const sides = 192;
+  for (let row = 0; row <= 12; row++) {
+    for (let i = 0; i < sides; i++) {
+      const angle = (i * 2 * Math.PI) / sides;
+      const u = Math.cos(angle),
+        v = Math.sin(angle);
+      const depth = row * 6.8;
+      const r = 104 / Math.max(Math.abs(u), Math.abs(v)) + depth;
+      const x = r * u,
+        z = r * v;
+      const y =
+        1 +
+        Math.min(depth / 22, 1) *
+          (6 +
+            row * 0.7 +
+            3.4 * Math.sin(x * 0.09 + z * 0.05) +
+            2.3 * Math.sin(z * 0.16 - x * 0.02) +
+            rand() * 1.7);
+      vertices.push(x, y, z);
+      const shade = new T.Color(0xffffff).multiplyScalar(
+        0.96 - row * 0.05 + rand() * 0.07,
+      );
+      colors.push(shade.r, shade.g, shade.b);
+      if (row < 12) {
+        const a = row * sides + i,
+          b = row * sides + ((i + 1) % sides);
+        indices.push(a, b, a + sides, b, b + sides, a + sides);
+      }
+      if (
+        row > 0 &&
+        row < 7 &&
+        rand() < 0.58 + 0.25 * Math.sin(angle * 15 + row * 0.4)
+      ) {
+        const scale = 0.65 + rand() * 1.55;
+        trees.tree(x, y - 0.5, z, scale, rand() * 0.76, "summer");
+      }
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mat = new T.MeshStandardMaterial({
+    vertexColors: true,
+    flatShading: true,
+  });
+  group.add(new T.Mesh(geo, mat), trees.build(false));
+  return { group, mat };
+}
 export function atmosphere(scene: T.Scene) {
   const peaks: T.BufferGeometry[] = [];
   const rand = random(888),
@@ -9,10 +69,13 @@ export function atmosphere(scene: T.Scene) {
     clouds = new Art();
   for (let i = 0; i < 90; i++) {
     let t = i * 2.4,
-      r = 135 + rand() * 65,
+      r =
+        104 / Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t))) +
+        58 +
+        rand() * 57,
       x = Math.cos(t) * r,
       z = Math.sin(t) * r,
-      h = 36 + rand() * 41;
+      h = 40 + rand() * 50;
     const peak = new T.ConeGeometry(1, 1, 10, 5, true).toNonIndexed();
     const pos = peak.attributes.position,
       colors = [];
@@ -66,6 +129,8 @@ export function atmosphere(scene: T.Scene) {
       );
   }
   const landscape = new T.Group();
+  let hills: ReturnType<typeof foothills> | undefined;
+  const sight = new T.Vector3();
   landscape.add(
     new T.Mesh(
       mergeGeometries(peaks),
@@ -178,25 +243,39 @@ gl_FragColor=vec4(c,1.);
     t: number,
     dt: number,
     blank: boolean,
+    season: string,
   ) => {
     const angle = ((h - 6) / 12) * Math.PI,
       day = T.MathUtils.smoothstep(Math.sin(angle), -0.18, 0.54),
       wet = weather !== "clear";
     landscape.visible = !blank;
     outer.visible = blank;
+    if (!blank) {
+      if (!hills) {
+        hills = foothills();
+        landscape.add(hills.group);
+      }
+      hills.mat.color.set(
+        season === "winter"
+          ? 0xecf6ff
+          : season === "autumn"
+            ? 0xcaa64e
+            : 0x90b853,
+      );
+    }
     const dir = uniforms.sun.value
       .set(
-        (blank ? -1.18 : -0.66) * Math.cos(angle),
+        (blank ? -1.18 : -0.86) * Math.cos(angle),
         Math.sin(angle) * (blank ? 1.1 : 0.77),
-        blank ? 0.62 : -1,
+        blank ? 0.62 : 0.66,
       )
       .normalize();
     sky.position.copy(camera.position);
     uniforms.light.value = day * (wet ? 0.42 : 1);
     fog.color
-      .set(wet ? 0xc1d1dd : day < 0.86 ? 0xffb487 : 0xfff4da)
+      .set(wet ? 0xc1d1dd : day < 0.86 ? 0xffb487 : 0xe1f0ff)
       .lerp(night, 1 - day);
-    fog.density = weather === "fog" ? 0.035 : wet ? 0.015 : 0.0064;
+    fog.density = weather === "fog" ? 0.035 : wet ? 0.015 : 0.0056;
     ambient.intensity = 0.43 + day * 1.19;
     sun.intensity = day * (wet ? 0.65 : 2.94);
     if (blank) {
@@ -214,8 +293,16 @@ gl_FragColor=vec4(c,1.);
       ambient.color.set(0xfffaff);
       sun.color.set(0xffedc4);
     }
-    sun.target.position.copy(camera.position);
-    sun.position.copy(camera.position).addScaledVector(dir, 86);
+    // In crane/overhead shots the camera may be far outside the subject's
+    // shadow frustum. Keep the light centred near the visible ground instead.
+    camera.getWorldDirection(sight);
+    const aim = T.MathUtils.clamp(
+      (camera.position.y - 1) / Math.max(0.1, -sight.y),
+      18,
+      180,
+    );
+    sun.target.position.copy(camera.position).addScaledVector(sight, aim);
+    sun.position.copy(sun.target.position).addScaledVector(dir, 86);
     cg.rotation.y = t * 0.002;
     waves.position.x = Math.sin(t * 0.8) * 0.6;
     rain.visible = wet && weather !== "fog";

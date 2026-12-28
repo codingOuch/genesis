@@ -44,11 +44,39 @@ export function applySettings(settings: Settings) {
   localStorage.setItem("genURL", next.url);
   localStorage.setItem("genModel", next.model);
 }
-export function localOllama() {
+export function localOllama(settings: Settings = config) {
   return (
-    !config.key &&
-    /^http:\/\/(?:localhost|127\.0\.0\.1):11434\/v1$/.test(config.url)
+    !settings.key &&
+    /^http:\/\/(?:localhost|127\.0\.0\.1):11434\/v1$/.test(settings.url)
   );
+}
+// Ask the selected local service about its own capabilities. Keep the
+// provider default for other models, older versions and remote endpoints.
+const quickModels = new Map<string, boolean>();
+async function supportsQuickCalls(s: Settings, signal: AbortSignal) {
+  if (!localOllama(s)) return false;
+  const name = JSON.stringify([s.url, s.model]);
+  if (quickModels.has(name)) return quickModels.get(name);
+  try {
+    const res = await fetch(new URL("/api/show", s.url), {
+      method: "POST",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: s.model }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
+    });
+    const info = res.ok ? await res.json() : null;
+    const quick =
+      info?.thinking?.default === true &&
+      Array.isArray(info.thinking.values) &&
+      info.thinking.values.includes(false);
+    quickModels.set(name, quick);
+    return quick;
+  } catch {
+    return false;
+  }
 }
 // Explicit UI action for single-GPU setups. Never send a service credential or
 // ask the server to unload a model other than the one selected for this scene.
@@ -101,13 +129,19 @@ export type Message = {
 };
 type Update = (status: string) => void;
 type RequestOptions = {
+  useDefaultReasoning?: boolean;
   messages: Message[];
   settings: Settings;
   signal: AbortSignal;
   progress?: Update;
   probe?: boolean;
 };
-type Answer = { message: Message; streamed: boolean; strict: boolean };
+type Answer = {
+  message: Message;
+  streamed: boolean;
+  strict: boolean;
+  quick: boolean;
+};
 const probeTools = tools.filter((t) => t.function.name === "queryWorld");
 const profiles = new Map<string, { strict: boolean; stream: boolean }>();
 function failure(status: number, info: string) {
@@ -138,6 +172,9 @@ export async function request(options: RequestOptions): Promise<Answer> {
   );
   const deadline = AbortSignal.timeout(local ? 240000 : probe ? 45000 : 105000);
   const combined = AbortSignal.any([signal, deadline]);
+  let quick =
+    !options.useDefaultReasoning &&
+    (await supportsQuickCalls({ url, key, model }, combined));
   for (;;) {
     const list = probe ? probeTools : tools;
     const sentTools = strict
@@ -157,11 +194,22 @@ export async function request(options: RequestOptions): Promise<Answer> {
           "Content-Type": "application/json",
           ...(key ? { Authorization: "Bearer " + key } : {}),
         },
-        body: JSON.stringify({ model, messages, tools: sentTools, stream }),
+        body: JSON.stringify({
+          model,
+          messages,
+          tools: sentTools,
+          stream,
+          ...(quick ? { reasoning_effort: "none", temperature: 0.12 } : {}),
+        }),
       });
       if (!r.ok) {
         const info = (await r.text()).slice(0, 3000);
         if ([400, 422].includes(r.status)) {
+          if (quick && /reasoning|thinking/i.test(info)) {
+            quick = false;
+            quickModels.set(id, false);
+            continue;
+          }
           if (stream && /stream/i.test(info)) {
             stream = false;
             progress?.("接口不支持流式响应，正在改用 JSON…");
@@ -184,7 +232,7 @@ export async function request(options: RequestOptions): Promise<Answer> {
       if (!answer.message.tool_calls?.length && !answer.message.content)
         throw Error("接口没有返回可用消息，请检查模型和接口协议");
       profiles.set(id, { strict, stream });
-      return { ...answer, strict };
+      return { ...answer, strict, quick: !!quick };
     } catch (e) {
       if (signal.aborted) throw Error("已取消");
       if (deadline.aborted) throw Error("连接超时，请检查模型响应速度或网络");
@@ -206,7 +254,7 @@ const parse = (s: string) => {
 async function readAnswer(
   r: Response,
   progress?: Update,
-): Promise<Omit<Answer, "strict">> {
+): Promise<Omit<Answer, "strict" | "quick">> {
   if (!r.body) throw Error("接口返回空响应");
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "",

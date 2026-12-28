@@ -28,6 +28,8 @@ import { start, view, keys } from "./game";
 import { create, cancel } from "./ai";
 import { config } from "./connection";
 import { ModelSettings } from "./ModelSettings";
+import { Backdrop } from "./Backdrop";
+import { isStudio } from "./land";
 import { film, showDirector } from "./director";
 import { jobs } from "./video/render";
 import "./style.css";
@@ -79,7 +81,9 @@ function App() {
   };
   return (
     <div
-      className={(w.blank ? "studio" : "valley") + (filming ? " filming" : "")}
+      className={
+        (isStudio(w) ? "studio" : "valley") + (filming ? " filming" : "")
+      }
       onClick={(e) => {
         if (e.target instanceof Element) e.target.closest("button")?.blur();
       }}
@@ -210,6 +214,7 @@ function App() {
                 </button>
               ))}
             </div>
+            <Backdrop disabled={job === "preparing"} />
             <label>
               世界时间 · {Math.floor(w.time)} 时
               <input

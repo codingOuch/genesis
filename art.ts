@@ -1,6 +1,7 @@
 import * as T from "three";
 import { random, type Entity } from "./land";
 const geo = {
+  flag: new T.PlaneGeometry(1, 1, 12, 3).translate(0.5, 0, 0),
   box: new T.BoxGeometry(),
   pine: new T.ConeGeometry(1, 1, 8),
   tip: new T.ConeGeometry(1, 1, 5),
@@ -9,6 +10,24 @@ const geo = {
   stone: new T.IcosahedronGeometry(1),
 };
 const mat = new T.MeshStandardMaterial({ flatShading: true, roughness: 1 });
+const fabric = new T.MeshStandardMaterial({
+  side: T.DoubleSide,
+  roughness: 0.92,
+});
+export const windClock = { value: 0 };
+fabric.onBeforeCompile = (shader) => {
+  shader.uniforms.uWindTime = windClock;
+  shader.vertexShader =
+    "uniform float uWindTime;\n" +
+    shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+    float sway = 7.0 * position.x - uWindTime * 4.2 + instanceMatrix[3].x;
+    transformed.z += position.x * (0.17 * sin(sway) + 0.05 * sin(sway * 1.8 + position.y));
+    transformed.y += position.x * (0.09 * sin(sway * 0.7) - 0.08 * position.y);
+    transformed.x -= 0.12 * position.x * (1.0 - 2.0 * abs(position.y));`,
+    );
+};
 export class Art {
   parts = new Map<keyof typeof geo, [T.Matrix4, T.Color][]>();
   hit: number[][] = [];
@@ -40,12 +59,16 @@ export class Art {
   build(shadow = true) {
     const g = new T.Group();
     this.parts.forEach((arr, k) => {
-      const m = new T.InstancedMesh(geo[k], mat, arr.length);
+      const m = new T.InstancedMesh(
+        geo[k],
+        k === "flag" ? fabric : mat,
+        arr.length,
+      );
       arr.forEach(([a, c], i) => {
         m.setMatrixAt(i, a);
         m.setColorAt(i, c);
       });
-      m.castShadow = shadow;
+      m.castShadow = shadow && k !== "flag";
       m.receiveShadow = true;
       g.add(m);
     });
@@ -150,11 +173,13 @@ export function asset(e: Entity, season: string) {
     for (const u of [h - 0.85, h - 0.25, h - 4, 1])
       p("log", trim, x, y + u, z, r * 1.04, 0.36);
     p("log", wall, x, y + h - 0.38, z, r * 1.07, 0.84);
+    p("log", "#763c31", x, y + h - 0.02, z, r * 1.23, 0.22);
     p("pine", roof, x, y + h + r * 1.24, z, r * 1.32, r * 2.65);
     p("pine", "#d54a22", x, y + h + r * 1.9, z, r * 0.72, r * 1.48);
     p("ball", gold, x, y + h + r * 2.62, z, 0.18, 0.21);
     box(wood, x, y + h + r * 2.62 + 1, z, 0.065, 2, 0.065);
-    box("#ef3d18", x + 0.75, y + h + r * 2.62 + 1.5, z, 1.55, 0.77, 0.07);
+    p("flag", "#e52c1d", x, y + h + r * 2.62 + 1.5, z, 1.65, 0.82, 1);
+    p("ball", gold, x, y + h + r * 2.62 + 2.03, z, 0.09, 0.12);
     box("#a52420", x, y + h - 4.8, z + r * 0.89, r * 0.53, 2.6, 0.09);
     box(gold, x, y + h - 4.8, z + r * 0.89 + 0.06, 0.41, 0.41, 0.08, 0.78);
     for (let i = 0; i < 8; i++) {
@@ -181,6 +206,29 @@ export function asset(e: Entity, season: string) {
         for (const z of [-5, 5]) tower(x, 0, z, 1.75, 7 + rand() * 3);
       for (const s of [-1, 1]) {
         box(wall, 6 * s, 0, 0, 1, 10, 10);
+        for (const y of [0.44, 4.58]) {
+          box(trim, 6 * s, y, 0, 1.18, 0.23, 10);
+          box(trim, 3.7 * s, y, 5, 4.6, 0.23, 1.16);
+        }
+        for (const z of [-2.1, 0, 2.1]) {
+          box(dark, 6.52 * s, 2.91, z, 0.07, 1.35, 0.32);
+          box(trim, 6.56 * s, 2.19, z, 0.14, 0.15, 0.6);
+        }
+        // Open gate leaves tuck inside the entrance. The arch sits above
+        // the walkable gap rather than covering it with a door texture.
+        box(wood, 1.18 * s, 1.32, 4.86, 0.14, 2.64, 1.33);
+        for (const y of [0.49, 2.02])
+          box(dark, 1.1 * s, y, 4.86, 0.07, 0.15, 1.37);
+        for (let n = 0; n < 5; n++)
+          box(
+            n % 2 ? "#e1af77" : trim,
+            s * 1.34,
+            0.24 + n * 0.49,
+            5.57,
+            0.37,
+            0.47,
+            0.33,
+          );
         a.hit.push([6 * s, 0, 0, 0.5, 5, 5]);
         box(wall, 3.6 * s, 0, 5, 4.8, 10, 1);
         a.hit.push([3.6 * s, 0, 5, 2.4, 5, 0.5]);
@@ -195,7 +243,20 @@ export function asset(e: Entity, season: string) {
         box(roof, x, 2.5, 5.8, 0.7, 2.3, 0.09);
         box(gold, x, 2.4, 5.89, 0.33, 0.33, 0.07, 0.785);
       }
-      box(trim, 0, 4.1, 5.5, 3.4, 0.34, 0.3);
+      for (let i = 0; i < 11; i++) {
+        const angle = (Math.PI * (i + 0.5)) / 11;
+        box(
+          i === 5 ? gold : i % 2 ? "#e1af77" : trim,
+          1.34 * Math.cos(angle),
+          2.44 + 1.34 * Math.sin(angle),
+          5.59,
+          i === 5 ? 0.62 : 0.4,
+          0.4,
+          0.35,
+          angle,
+        );
+      }
+      box(trim, 0, 4.35, 5.5, 3.5, 0.18, 0.3);
       box(wall, 0, 4.6, 5, 3, 2, 1);
       a.hit.push([0, 4.6, 5, 1.5, 1, 0.5]);
       for (let i = -5; i <= 5; i += 1.25) box(wall, i, 5.35, 5, 0.7, 0.85, 1);

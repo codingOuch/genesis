@@ -18,8 +18,13 @@ for (const url of [base, endpoint]) {
   );
 }
 const mode = process.env.GENESIS_REFERENCE_MODE || "motion";
-assert.ok(["motion", "pair", "reference", "frame"].includes(mode));
-const out = mode === "motion" ? ".checks/live" : ".checks/live-" + mode;
+assert.ok(["motion", "pair", "reference", "frame", "workflow"].includes(mode));
+const meadow = process.env.GENESIS_SCENE === "meadow";
+const out = meadow
+  ? ".checks/meadow-" + mode
+  : mode === "motion"
+    ? ".checks/live"
+    : ".checks/live-" + mode;
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
   channel: "chrome",
@@ -63,7 +68,9 @@ async function prompt(text, filename) {
   await page
     .locator('.bar button[title="创造"]')
     .waitFor({ state: "attached", timeout: 285000 });
-  const feedback = await page.locator("output").textContent({ timeout: 2500 });
+  const feedback = await page
+    .locator("footer output")
+    .textContent({ timeout: 2500 });
   console.log(
     text,
     "→",
@@ -92,28 +99,54 @@ try {
   assert.match(status, /连接成功/);
   await photo("probe");
   await button("应用设置").click();
-  await prompt("在前方建造一座中世纪城堡。", "castle");
-  const initial = await objects();
-  assert.equal(initial.length, 1);
-  const id = initial[0].match(/castle\d+/)?.[0];
-  assert.ok(id && initial[0].includes("1×"), initial[0]);
-  await prompt("在城堡周围生成一条河流。", "river");
-  const moat = await objects();
-  assert.equal(moat.length, 1);
-  assert.ok(moat[0].startsWith(id) && moat[0].includes("环河半径"), moat[0]);
-  const radius = (line) => Number(line.match(/环河半径 ([\d.]+) m/)[1]);
-  await prompt("将刚才的城堡扩大两倍。", "double");
-  const scaled = await objects();
-  assert.equal(scaled.length, 1);
-  assert.ok(scaled[0].startsWith(id) && scaled[0].includes("2×"), scaled[0]);
-  assert.equal(radius(scaled[0]) - radius(moat[0]), 10);
-  await page.getByTitle("上帝视角 V").click();
-  await photo("overhead");
-  console.log([...initial, ...moat, ...scaled]);
-  await prompt(
-    "为刚才的城堡创建一个 3 秒的横屏环绕镜头，保持白色背景，旗帜轻轻飘动。",
-    "director",
-  );
+  let id, scaled;
+  if (meadow) {
+    await prompt(
+      "切换到山野草甸外景，在前方建一座中世纪城堡，用护城河环绕它，然后为它创建一个 3 秒的横屏环绕镜头。阳光洒在红色尖顶和碧蓝河面上，旗帜随风飘动。",
+      "staged",
+    );
+    await page.locator(".director").waitFor();
+    assert.equal(await button("山野草甸").getAttribute("aria-pressed"), "true");
+    id = await page.getByLabel("拍摄主体").inputValue();
+    assert.match(id, /^castle\d+$/);
+    await button("返回世界").click();
+    const start = await objects();
+    assert.ok(
+      start.some((line) => line.startsWith(id) && line.includes("环河半径")),
+      start.join(),
+    );
+    await prompt(
+      "在刚才城堡的东西两侧各生成一片森林，中心分别距城堡 28 米，每片半径 10 米，各 35 棵树，避开护城河。",
+      "forests",
+    );
+    scaled = await objects();
+    assert.equal(scaled.filter((line) => line.startsWith("forest")).length, 2);
+    await button("导演模式").click();
+    await photo("director");
+  } else {
+    await prompt("在前方建造一座中世纪城堡。", "castle");
+    const initial = await objects();
+    assert.equal(initial.length, 1);
+    id = initial[0].match(/castle\d+/)?.[0];
+    assert.ok(id && initial[0].includes("1×"), initial[0]);
+    await prompt("在城堡周围生成一条河流。", "river");
+    const moat = await objects();
+    assert.equal(moat.length, 1);
+    assert.ok(moat[0].startsWith(id) && moat[0].includes("环河半径"), moat[0]);
+    const radius = (line) => Number(line.match(/环河半径 ([\d.]+) m/)[1]);
+    await prompt("将刚才的城堡扩大两倍。", "double");
+    scaled = await objects();
+    assert.equal(scaled.length, 1);
+    assert.ok(scaled[0].startsWith(id) && scaled[0].includes("2×"), scaled[0]);
+    assert.equal(radius(scaled[0]) - radius(moat[0]), 10);
+    await page.getByTitle("上帝视角 V").click();
+    await photo("overhead");
+    console.log([...initial, ...moat, ...scaled]);
+    await prompt(
+      "为刚才的城堡创建一个 3 秒的横屏环绕镜头，保持白色背景，旗帜轻轻飘动。",
+      "director",
+    );
+  }
   await page.locator(".director").waitFor();
   assert.equal(await page.getByLabel("镜头时长").inputValue(), "3");
   assert.equal(await page.getByLabel("画幅").inputValue(), "16:9");
@@ -135,7 +168,11 @@ try {
   await button("读档").click();
   assert.deepEqual(await objects(), scaled);
   await button("导演模式").click();
+  await page.locator(".shotList button").first().waitFor();
   assert.equal(await page.locator(".shotList button").count(), 1);
+  if (meadow)
+    assert.equal(await button("山野草甸").getAttribute("aria-pressed"), "true");
+  await page.locator(".directorTip").waitFor({ state: "hidden" });
   await photo("saved-shot");
   if (process.env.GENESIS_COMFY_RENDER === "1") {
     await button("视频生成").click();
@@ -154,16 +191,26 @@ try {
       await page.getByLabel("视频模型", { exact: true }).inputValue(),
       "local",
     );
-    await page.getByLabel("参考方式").selectOption(mode);
+    if (mode === "workflow") {
+      await page
+        .getByLabel("视频模型", { exact: true })
+        .selectOption("workflow");
+      await page
+        .getByLabel("导入 API 工作流")
+        .setInputFiles("examples/minimax-h3-fl2va.json");
+      await button("导出工作流模板").waitFor();
+    } else await page.getByLabel("参考方式").selectOption(mode);
     await page
       .getByLabel("输入尺寸")
       .selectOption(process.env.GENESIS_SHORT_EDGE || "320");
     await button("检测视频模型").click();
     await page
       .getByText(
-        ["motion", "reference"].includes(mode)
-          ? /已连接 · H3 Ref2VA/
-          : /已连接 · H3 FL2VA/,
+        mode === "workflow"
+          ? /已连接 · \d+ 种节点可用/
+          : ["motion", "reference"].includes(mode)
+            ? /已连接 · H3 Ref2VA/
+            : /已连接 · H3 FL2VA/,
       )
       .waitFor();
     await button("生成视频").click();

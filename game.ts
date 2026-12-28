@@ -1,7 +1,7 @@
 import * as T from "three";
 import type { RigidBody } from "@dimforge/rapier3d-compat";
-import { Art, asset } from "./art";
-import { height, type Entity } from "./land";
+import { Art, asset, windClock } from "./art";
+import { height, isStudio, type Entity } from "./land";
 import {
   poses,
   ui,
@@ -113,7 +113,13 @@ export async function start(canvas: HTMLCanvasElement) {
           (e) =>
             Math.hypot(e.x - i * 26 - 13, e.z - j * 26 - 13) <= 19 + e.r * 1.5,
         );
-        const signature = JSON.stringify([w.seed, w.season, w.blank, edits]);
+        const signature = JSON.stringify([
+          w.seed,
+          w.season,
+          w.blank,
+          isStudio(w),
+          edits,
+        ]);
         if (tiles.get(key)?.signature !== signature)
           tasks.push({ key, signature, i, j, edits });
       }
@@ -185,6 +191,7 @@ export async function start(canvas: HTMLCanvasElement) {
       tasks,
       season: w.season,
       blank: !!w.blank,
+      studio: isStudio(w),
     });
   }
   let vy = 0,
@@ -342,7 +349,7 @@ export async function start(canvas: HTMLCanvasElement) {
       a.world.blank !== b.world.blank ||
       a.world.edits !== b.world.edits ||
       a.world.season !== b.world.season;
-    if (changed) terrain();
+    if (changed || isStudio(a.world) !== isStudio(b.world)) terrain();
     if (
       changed ||
       a.world.entities !== b.world.entities ||
@@ -457,13 +464,15 @@ export async function start(canvas: HTMLCanvasElement) {
   let delta = 0;
   bindStage(renderer, scene, (camera, at) => {
     const w = state().world;
+    windClock.value = at ?? t;
     sky(
       camera,
       w.time,
       w.weather,
       at ?? t,
       at === undefined ? delta : 0,
-      !!w.blank,
+      isStudio(w),
+      w.season,
     );
   });
   function loop(now: number) {

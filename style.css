@@ -241,6 +241,23 @@ h2 button {
 .row svg {
   width: 16px;
 }
+.backdrops {
+  display: flex;
+  gap: 8px;
+}
+.backdrops button {
+  flex: 1;
+  gap: 6px;
+  height: 34px;
+}
+.backdrops svg {
+  width: 16px;
+  height: 16px;
+}
+section .backdrops .selected {
+  color: #fff;
+  background: #33495b;
+}
 label,
 p {
   display: block;

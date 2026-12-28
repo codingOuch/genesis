@@ -21,6 +21,7 @@ import {
   MousePointer2,
 } from "lucide-react";
 import { ui, editShots, poses, say, state, save } from "./world";
+import { Backdrop } from "./Backdrop";
 import {
   movements,
   ratios,
@@ -665,6 +666,7 @@ export function Director() {
                 添加镜头
               </button>
             </div>
+            <Backdrop disabled={stage === "preparing"} />
             <label>
               自由视角 · {f.lens}°
               <input

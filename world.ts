@@ -24,6 +24,7 @@ export type World = Land & {
 const base: World = {
   seed: 42,
   blank: true,
+  backdrop: "studio",
   edits: [],
   entities: [],
   shots: [],
@@ -104,6 +105,7 @@ const specs: Record<string, any> = {
   surroundEntity: { id, kind: choice("river"), clearance: num(4, 28) },
   removeEntity: { id },
   moveEntity: { id, ...pos },
+  setBackdrop: { backdrop: choice("studio meadow") },
   setWeather: { weather },
   setTime: { hour: num(0, 24) },
   setSeason: { season: choice("spring summer autumn winter") },
@@ -122,8 +124,10 @@ const specs: Record<string, any> = {
   queryWorld: { ...pos },
 };
 const descriptions: Record<string, string> = {
+  setBackdrop:
+    "Switch the whole scene between a white studio and an outdoor meadow with grass, clouds and distant mountains. Keeps objects, water, heights and shots. Only use if requested.",
   createShot:
-    "Stage a camera shot of the entity with this ID, or id=focus for the last created object. Creates an editable 3D camera path only. No rendering or payment. Default 5 seconds, 16:9. Include a short visual video prompt.",
+    "Stage a camera shot of the entity with this ID, or id=focus for the last created object. Creates an editable 3D camera path only. No rendering or payment. Default 5 seconds, 16:9. Write a self-contained video prompt describing the subject, setting, requested camera movement in a single continuous shot, and visual details.",
   generateTerrain:
     "Edit a circular area. River is a moat centered here. Mountain adds height. Cave creates a walkable rock tunnel.",
   sculptTerrain:
@@ -137,7 +141,7 @@ const descriptions: Record<string, string> = {
   createRule:
     "Change weather on schedule. Interval is in seconds and ignored for sunrise and sunset.",
   queryWorld:
-    "Sample the terrain height at x,z and read world state. Water surface is at 0.",
+    "Sample the terrain height at x,z and inspect the closest entities and terrain edits. Choose a point near the intended target. Water surface is at 0.",
   modifyEntity:
     "Set absolute scale for an existing ID, relative to its original asset.",
   scaleEntity:
@@ -189,6 +193,13 @@ export function undo(redo = false) {
   say(redo ? "已重做" : "已撤销");
 }
 export type Op = { name: string; args: Record<string, any> };
+// Resolve aliases in sequence, including targets created earlier in the batch.
+// Never mutate the original request or store an alias as the object's ID.
+export function resolveTarget(op: Op, w: World): Op {
+  if (op.args.id !== "focus") return op;
+  if (!w.focus) throw Error("当前没有选中的对象");
+  return { name: op.name, args: { ...op.args, id: w.focus } };
+}
 export function validateOperation(op: Op) {
   const valid = validators.get(op.name);
   if (!valid) throw Error("未知世界操作 " + op.name.slice(0, 50));
@@ -245,8 +256,9 @@ export function run(ops: Op[], source = state().world, apply = true) {
   let w = { ...source },
     results: any[] = [];
   if (ops.length > 100) throw Error("批次过大");
-  for (const { name, args: a } of ops) {
-    validateOperation({ name, args: a });
+  for (const op of ops) {
+    validateOperation(op);
+    const { name, args: a } = resolveTarget(op, w);
     const { x, z, kind, scale = 1, mode = "idle", id } = a;
     const add = (k: string, X = x, Z = z) => {
       const e = {
@@ -308,9 +320,7 @@ export function run(ops: Op[], source = state().world, apply = true) {
         result = add("forest");
         break;
       case "createShot": {
-        const subject = w.entities.find(
-          (e) => e.id === (id === "focus" ? w.focus : id),
-        );
+        const subject = w.entities.find((e) => e.id === id);
         if (!subject) throw Error("请先指定片场中的拍摄对象");
         const shot = {
           id: "shot" + ++w.seq,

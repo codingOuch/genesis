@@ -6,6 +6,8 @@
 
 新世界仅有白色地面、天空和游戏 HUD。图中的城堡和河流是进入游戏后创建的。[查看初始画面](preview.jpg)
 
+也可以在同一片场切换外景，保留地形高度、建筑、河道和机位。[查看山野外景实测](meadow.jpg)
+
 ## 本地运行
 
 推荐 Node.js 22.12+ 和桌面版 Chrome。浏览器需要 WebGL 2、WebAssembly、Worker 和 IndexedDB。预演 MP4 导出还需支持 H.264 的 WebCodecs。
@@ -35,9 +37,17 @@ npm run dev
 
 前三步通过对象 ID 关联。护城河跟随城堡的移动和缩放。按 V 俯瞰或在设置中展开「当前世界」，可以检查对象 ID、位置、比例和环河半径。第四步创建可编辑的运镜预演并打开导演模式。模型无权提交渲染任务。
 
+也可以从空白世界直接尝试以下复合指令。
+
+> 切换到山野草甸外景，在前方建一座中世纪城堡，用护城河环绕它，然后为它创建一个 3 秒的横屏环绕镜头。阳光洒在红色尖顶和碧蓝河面上，旗帜随风飘动。
+
+返回世界后可以继续说「在刚才城堡的东西两侧各生成一片森林，中心分别距城堡 28 米，每片半径 10 米，各 35 棵树，避开护城河」。从导演模式再次打开同一镜头即可看到新布景。每条创世指令中的操作一起提交、一起撤销。在世界设置或导演模式中点击「白模片场」可切回白色背景，若要移除所有已建物体则使用「重置」。
+
 指令、近期成功的操作、玩家位置和世界摘要会发送给选择的语言模型。浏览器端直接调用，服务需允许跨域请求。远程地址使用 HTTPS，本机服务可用 HTTP 并留空密钥。语言模型名和地址保存在 localStorage，密钥只在当前页内存中使用。修改地址时清空当前密钥。切勿把密钥或私有工作流提交到仓库。
 
 已有 Ollama 服务时无需额外启动。Windows 用户也可以使用 `scripts/start-ollama.ps1` 指向已安装的程序和模型目录。下面的 `-GpuLayers 20` 是 16 GB 显卡和 Gemma 4 26B 的一个实测配置，省略时由 Ollama 决定。脚本仅在子进程中应用参数，不改写已有权重或全局配置。
+
+连接本机默认 11434 端口且未填写密钥时，Genesis 通过 `/api/show` 查询模型能力。对于默认开启思考且允许布尔开关的模型，会请求快速响应，再把暂存结果返回给模型核对、补齐遗漏步骤。其余服务继续使用各自的默认设置。可查阅 [Ollama 兼容接口说明](https://docs.ollama.com/api/openai-compatibility)。
 
 ```powershell
 .\scripts\start-ollama.ps1 -OllamaExe 'X:\ollama\ollama.exe' -Models 'X:\ollama\models' -GpuLayers 20
@@ -113,6 +123,7 @@ npm run dev
 
 - React、TypeScript、Vite、Three.js、Rapier、Zustand、IndexedDB、MediaBunny。
 - `connection.ts` 处理 Chat Completions、JSON 及 SSE 工具流。`ai.ts` 向模型提供朝向、实时坐标、高度场摘要和已执行操作，支持查询后继续规划。`world.ts` 使用 JSON Schema 和 Ajv 验证参数，批量预演后提交。动态规则走受控操作，不执行模型生成的脚本。
+- 同一批操作可用 `id: "focus"` 引用刚创建的对象。大型场景的模型上下文最多列出 24 个对象，优先保留焦点和各类对象的代表。模型可用 `queryWorld` 在指定坐标查询附近的 10 个对象和 5 项地形编辑。分镜摘要不包含视频提示词和机位数据。
 - `land.ts` 与 `terrain.worker.ts` 生成确定性地形。`game.ts` 管理移动、碰撞和视角。`art.ts` 与 `sky.ts` 生成低多边形资产、光照和天气。`cinema.ts` 规划镜头和插值。`director.ts` 负责无界面取景、预览和编码。
 - 可行走区域约 202 × 202 米。河流工具使用环形河道，洞穴使用岩石隧道。建筑为程序化外观，NPC 具备基础移动行为。昼夜默认暂停。每批最多 100 个操作，每个世界最多 750 个实体、120 项地形编辑、32 条规则、32 个镜头和每镜头 32 个机位。保留 50 步撤销记录。
 - 创作流程参考 [TapNow CineMap 演示](https://www.youtube.com/watch?v=1GSy7fslSuI) 和 [3D 预演文档](https://docs.tapnow.ai/zh/docs/canvas/create-text-and-3d)。Genesis 独立实现，不包含第三方产品代码或美术素材。
@@ -137,6 +148,16 @@ Remove-Item Env:GENESIS_COMFY_RENDER
 ```
 
 `test:live` 通过页面发送四条真实语言指令，验证场景变化、镜头和读档。`test:film` 使用确定的世界操作构图，启用上述环境变量后会实际提交本机 H3 Ref2VA 并在浏览器检查播放。在 `test:live` 时设置 `GENESIS_COMFY_RENDER=1` 可进一步从恢复的镜头生成视频，重新加载页面并验证成片。用 `GENESIS_REFERENCE_MODE=pair` 改用首尾帧，用 `GENESIS_SHORT_EDGE=480` 调整短边分辨率。测试输出位于被忽略的 `.checks/`。
+
+也可以用以下配置运行复合指令测试，同时验证外景、森林和分镜存档。最后一行会启动测试。仅当显式启用 `GENESIS_COMFY_RENDER` 时，测试才会加载仓库里的 H3 模板，提交到本机 ComfyUI，验证刷新、重新跟踪、播放和下载。请先核对模板文件名与本机权重是否一致。
+
+```powershell
+$env:GENESIS_SCENE = 'meadow'
+$env:GENESIS_REFERENCE_MODE = 'workflow'
+$env:GENESIS_SHORT_EDGE = '480'
+# $env:GENESIS_COMFY_RENDER = '1'
+npm run test:live
+```
 
 ## 许可
 

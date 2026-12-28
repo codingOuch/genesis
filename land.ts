@@ -11,8 +11,10 @@ export type Entity = {
 };
 export type Land = {
   seed: number;
-  // Old saves are valleys. New worlds have only an untextured ground at +1 m.
+  // Preserve the underlying height field when switching the studio backdrop.
+  // Old saves have a procedural valley, new worlds start on level ground.
   blank?: boolean;
+  backdrop?: "studio" | "meadow";
   edits: {
     x: number;
     z: number;
@@ -23,6 +25,9 @@ export type Land = {
     clearance?: number;
   }[];
 };
+export function isStudio(land: Land) {
+  return land.backdrop ? land.backdrop === "studio" : !!land.blank;
+}
 export function random(s: number) {
   return () => (s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296;
 }

@@ -10,7 +10,13 @@ type Tile = {
 self.onmessage = ({
   data,
 }: {
-  data: { seed: number; season: string; tasks: Tile[]; blank: boolean };
+  data: {
+    seed: number;
+    season: string;
+    tasks: Tile[];
+    blank: boolean;
+    studio: boolean;
+  };
 }) => {
   for (const { i, j, edits, key, signature } of data.tasks) {
     const l = {
@@ -25,6 +31,9 @@ self.onmessage = ({
       c: number[] = [],
       items: number[][] = [];
     const pt = (x: number, z: number) => [x, height(x, z, l), z];
+    const sand = new Color("#efd49a");
+    const bank = new Color();
+    const pureStudio = data.studio && edits.every((e) => e.kind === "river");
     function face(a: number[], b: number[], d: number[]) {
       const h = (a[1] + b[1] + d[1]) / 3,
         s = Math.max(a[1], b[1], d[1]) - Math.min(a[1], b[1], d[1]),
@@ -32,32 +41,40 @@ self.onmessage = ({
         z = a[2];
       const road =
         !l.blank && z > -10 && z < 40 && Math.abs(x - path(z)) < 1.35;
-      const col =
-        l.blank && edits.every((e) => e.kind === "river")
-          ? new Color(0xffffff).multiplyScalar(
-              Math.min(1, Math.max(0.58, 0.78 + h * 0.22)),
-            )
-          : l.blank && Math.abs(h - 1) < 0.001 && s < 0.001
-            ? new Color(0xffffff)
-            : new Color(
-                h < 0.55
-                  ? "#e4c586"
-                  : s > 1.22
-                    ? "#86847b"
-                    : road
-                      ? "#deb673"
-                      : winter
-                        ? "#ecf6ff"
-                        : l.season === "autumn"
-                          ? "#caa64e"
-                          : h > 11
-                            ? "#708c53"
-                            : Math.sin(x * 0.32) + Math.cos(z * 0.43) > 0.55
-                              ? "#a9c944"
-                              : "#86b13a",
-              ).multiplyScalar(0.84 + rand() * 0.24);
+      const col = pureStudio
+        ? new Color(0xffffff).multiplyScalar(
+            Math.min(1, Math.max(0.58, 0.78 + h * 0.22)),
+          )
+        : data.studio && Math.abs(h - 1) < 0.001 && s < 0.001
+          ? new Color(0xffffff)
+          : new Color(
+              s > 1.22 && h > 1
+                ? "#86847b"
+                : road
+                  ? "#deb673"
+                  : winter
+                    ? "#ecf6ff"
+                    : l.season === "autumn"
+                      ? "#caa64e"
+                      : h > 11
+                        ? "#708c53"
+                        : Math.sin(x * 0.13 + Math.sin(z * 0.24)) +
+                              Math.cos(z * 0.19) >
+                            0.55
+                          ? "#a9c965"
+                          : "#90b853",
+            ).multiplyScalar(0.9 + rand() * 0.15);
       v.push(...a, ...b, ...d);
-      for (let k = 0; k < 3; k++) c.push(col.r, col.g, col.b);
+      if (!pureStudio && Math.min(a[1], b[1], d[1]) < 0.95) {
+        // Interpolate across the shoreline, avoiding a jagged strip of
+        // triangles switching abruptly between sand and grass.
+        for (const point of [a, b, d]) {
+          bank
+            .copy(col)
+            .lerp(sand, Math.min(1, Math.max(0, (0.95 - point[1]) * 1.45)));
+          c.push(bank.r, bank.g, bank.b);
+        }
+      } else for (let k = 0; k < 3; k++) c.push(col.r, col.g, col.b);
     }
     for (let x = i * 26; x < i * 26 + 26; x++)
       for (let z = j * 26; z < j * 26 + 26; z++) {
@@ -67,7 +84,17 @@ self.onmessage = ({
           e = pt(x + 1, z + 1);
         face(a, b, d);
         face(b, e, d);
-        if (l.blank) continue;
+        if (l.blank) {
+          // Keep the site and all colliders clear. Only decorative tufts live here.
+          if (!data.studio && !winter && rand() < 0.14) {
+            const u = x + rand(),
+              v = z + rand(),
+              h = height(u, v, l);
+            if (h > 0.65 && h < 12)
+              items.push([2, u, h, v, 0.46 + rand() * 0.62, rand()]);
+          }
+          continue;
+        }
         const X = x + rand(),
           Z = z + rand(),
           h = height(X, Z, l),

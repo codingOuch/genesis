@@ -124,9 +124,9 @@ try {
     await page.locator(".bar button").click();
     try {
       await page
-        .locator("output")
+        .locator("footer output:visible, .directorTip")
         .filter({ hasText: expected })
-        .waitFor({ timeout: 2000 });
+        .waitFor({ timeout: 5000 });
     } catch (e) {
       console.log("Failure", errors, await page.locator("body").innerText());
       throw e;
@@ -190,6 +190,81 @@ try {
   await send("remove", /移除对象/);
   assert.equal((await world()).edits.length, 0);
   assert.equal((await world()).entities.length, 0);
+  const empty = await world();
+  responses.push(answer(call("moveEntity", { id: "focus", x: 2, z: 3 })));
+  await send("empty focus", /当前没有选中的对象/);
+  assert.deepEqual(await world(), empty);
+  const build = call(
+    "generateStructure",
+    { kind: "castle", x: 0, z: -18, scale: 1, yaw: 0 },
+    "build",
+  );
+  const attach = call(
+    "surroundEntity",
+    { id: "focus", kind: "river", clearance: 6 },
+    "water",
+  );
+  const camera = call(
+    "createShot",
+    {
+      id: "focus",
+      motion: "orbit",
+      ratio: "16:9",
+      seconds: 3,
+      prompt: "Confidential camera direction.",
+    },
+    "camera",
+  );
+  responses.push(
+    answer(
+      call("setBackdrop", { backdrop: "meadow" }, "set"),
+      build,
+      attach,
+      camera,
+    ),
+  );
+  await send("stage scene", /已完成 4 步/);
+  const staged = await world();
+  assert.equal(staged.backdrop, "meadow");
+  assert.equal(staged.shots.length, 1);
+  assert.equal(staged.entities[0].id, staged.shots[0].target);
+  assert.equal(staged.entities[0].id, staged.edits[0].anchor);
+  const white = page.getByRole("button", { name: "白模片场" });
+  await white.click();
+  assert.deepEqual(await world(), { ...staged, backdrop: "studio" });
+  await page.getByRole("button", { name: "返回世界" }).click();
+  await page.keyboard.press("Control+z");
+  assert.deepEqual(await world(), staged);
+  await page.keyboard.press("Control+z");
+  assert.deepEqual(await world(), empty);
+  await page.keyboard.press("Control+Shift+z");
+  assert.deepEqual(await world(), staged);
+  responses.push(
+    answer(
+      call("spawnEntity", {
+        kind: "tree",
+        x: 0,
+        z: 24,
+        count: 100,
+        scale: 1,
+        mode: "idle",
+      }),
+    ),
+    answer(call("queryWorld", { x: 0, z: -18 })),
+    answer(call("setWeather", { weather: "fog" })),
+  );
+  await send("plant trees", /生成对象/);
+  await send("observe", /变更天气/);
+  const messages = received.at(-1).body.messages;
+  const query = JSON.parse(messages.at(-1).content);
+  assert.equal(query.totalEntities, 101);
+  assert.ok(query.entities.length <= 10);
+  assert.equal(query.entities[0].id, staged.entities[0].id);
+  assert.ok(messages[0].content.includes(staged.entities[0].id));
+  assert.ok(messages[0].content.length < 8000);
+  assert.ok(
+    !JSON.stringify(messages).includes("Confidential camera direction."),
+  );
   await page.reload();
   await page.getByTitle("世界设置").click();
   assert.equal(await keyField.inputValue(), "");
@@ -206,9 +281,45 @@ try {
   await page.getByText("取消测试").click();
   unblock();
   assert.equal(await status.count(), 0);
+  // Isolate the local capability path. Simulate a model that returns its
+  // earlier operation together with the remaining work on the next round.
+  await page.route("**/api/show", (r) =>
+    r.fulfill({ json: { thinking: { default: true, values: [true, false] } } }),
+  );
+  await urlField.fill("http://127.0.0.1:11434/v1");
+  await page.getByText("应用设置").click();
+  responses.push(answer(build), answer({ ...build, id: "replay" }, attach), {
+    json: { choices: [{ message: { role: "assistant", content: "OK" } }] },
+  });
+  await send("local staged plan", /已完成 2 步/);
+  assert.equal(received.at(-1).body.reasoning_effort, "none");
+  assert.equal((await world()).entities.length, 1);
+  assert.equal((await world()).edits[0].anchor, "castle101");
+  const receipt = {
+    json: {
+      choices: [
+        { message: { role: "assistant", content: "Applied: castle101 · 2×" } },
+      ],
+    },
+  };
+  responses.push(
+    receipt,
+    answer(call("scaleEntity", { id: "castle101", factor: 2 })),
+  );
+  await send("放大刚才的目标", /当前大小 2×/);
+  assert.equal(received.at(-2).body.reasoning_effort, "none");
+  assert.equal(received.at(-1).body.reasoning_effort, undefined);
+  assert.ok(
+    !JSON.stringify(received.at(-1).body.messages).includes("Applied:"),
+  );
+  assert.equal((await world()).edits[0].r, 26);
+  responses.push(receipt, receipt);
+  await send("text only", /未修改世界/);
+  assert.equal((await world()).entities[0].scale, 2);
+  assert.equal(responses.length, 0);
   assert.deepEqual(errors, []);
   console.log(
-    "Passed: probe, rejection, redaction, fallback, query round, atomic failure, linked edits, history, cancellation",
+    "Passed: probe, rejection, redaction, fallback, query round, atomic failure, linked edits, history, cancellation, meadow staging, bounded context, local replay",
   );
 } finally {
   await browser.close();
