@@ -5,6 +5,8 @@ import {
   type RenderSpec,
   type Graph,
   type JobResult,
+  type Task,
+  frameCount,
 } from "./comfy";
 export type Asset = "first" | "last" | "video";
 export type VideoSettings = {
@@ -14,6 +16,9 @@ export type VideoSettings = {
   key: string;
   url: string;
   template?: Graph;
+  rawGraph?: Graph;
+  workflowFile?: string;
+  bindings?: Record<number, string>;
 };
 export const defaults: VideoSettings = {
   kind: "local",
@@ -42,6 +47,9 @@ export function selectProvider(
     kind,
     mode: previous.mode,
     template: previous.template,
+    rawGraph: previous.rawGraph,
+    workflowFile: previous.workflowFile,
+    bindings: previous.bindings,
   };
 }
 export const modes: Record<H3Mode, string> = {
@@ -59,10 +67,15 @@ export interface VideoProvider {
     media: Partial<Record<Asset, Blob>>,
     signal: AbortSignal,
     report: (s: string) => void,
-  ): Promise<string>;
+  ): Promise<string | Task>;
   result(id: string, signal: AbortSignal): Promise<JobResult | null>;
   status?(id: string): Promise<string>;
   cancel?(id: string): Promise<void>;
+  watch?(
+    id: string,
+    client: string,
+    report: (message: string) => void,
+  ): () => void;
 }
 const fields = [
   "prompt",
@@ -71,11 +84,17 @@ const fields = [
   "height",
   "seconds",
   "frames",
+  "h3frames",
   "first",
   "last",
   "video",
 ];
-export function readTemplate(text: string): Graph {
+export function hasPrompt(graph: Graph) {
+  return Object.values(graph).some((node) =>
+    JSON.stringify(node.inputs).includes("{{prompt}}"),
+  );
+}
+export function readTemplate(text: string, allowUnbound = false): Graph {
   if (text.length > 3000000) throw Error("工作流文件超过 3 MB");
   let parsed;
   try {
@@ -94,11 +113,12 @@ export function readTemplate(text: string): Graph {
         !v?.class_type ||
         typeof v.class_type !== "string" ||
         !v.inputs ||
+        Array.isArray(v.inputs) ||
         typeof v.inputs !== "object",
     )
   )
     throw Error("需要 ComfyUI 的 API 格式工作流，请使用 Export (API)");
-  if (!text.includes("{{prompt}}"))
+  if (!allowUnbound && !hasPrompt(g))
     throw Error("请在正向提示词字段填入 {{prompt}} 占位符");
   for (const m of text.matchAll(/{{(\w+)}}/g))
     if (!fields.includes(m[1])) throw Error("未知占位符 " + m[1]);
@@ -149,7 +169,7 @@ function localProvider(settings: VideoSettings): VideoProvider {
     assets,
     async test() {
       if (workflow) {
-        if (!settings.template) throw Error("请先选择一个 API 工作流");
+        if (!settings.template) throw Error("请先导入工作流并绑定正向提示词");
         const types = [
           ...new Set(Object.values(settings.template).map((n) => n.class_type)),
         ];
@@ -177,14 +197,16 @@ function localProvider(settings: VideoSettings): VideoProvider {
             ...spec,
             ...names,
             frames: Math.round(spec.seconds * 24),
+            h3frames: frameCount(spec.seconds),
           })
         : h3Graph(spec, files!, mode, names.video ?? names.first!, names.last);
       report("提交本地渲染任务…");
-      return (await api.submit(graph, signal)).id;
+      return api.submit(graph, signal);
     },
     result: (id, signal) => api.result(id, signal),
     status: (id) => api.jobStatus(id),
     cancel: (id) => api.cancel(id),
+    watch: (id, client, report) => api.watch(id, client, workflow, report),
   };
 }
 function dataUri(blob: Blob) {

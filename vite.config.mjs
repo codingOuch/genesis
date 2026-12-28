@@ -1,10 +1,17 @@
-import { defineConfig } from "vite";
+import { defineConfig, normalizePath } from "vite";
 import { request as httpRequest } from "node:http";
+import { resolve } from "node:path";
+import { streamProgress } from "./video/progress.mjs";
 
 // Only forward the small set of endpoints used by the local renderer. Neither
 // a browser-supplied host nor a workflow can change the upstream address.
 const local = new Set(["::1", "127.0.0.1", "::ffff:127.0.0.1"]);
 const port = Number(process.env.GENESIS_COMFY_PORT || 8080);
+// A checkout may itself live under ~/.local, so only block private data
+// directories belonging to this project.
+const privateFolders = [".local", ".checks"].map(
+  (folder) => normalizePath(resolve(folder)) + "/**",
+);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw Error("GENESIS_COMFY_PORT is invalid");
 function register(server) {
@@ -36,6 +43,12 @@ function register(server) {
     const endpoint = path.pathname;
     const read = req.method === "GET" || req.method === "HEAD";
     if (read) {
+      const watch = endpoint.match(/^\/progress\/([a-f0-9-]{36})$/);
+      if (watch && req.method === "GET") {
+        const client = path.searchParams.get("client") ?? "";
+        if (!/^genesis-[a-f0-9-]{36}$/.test(client)) return deny(400);
+        return streamProgress(res, port, client, watch[1]);
+      }
       if (
         !/^\/(object_info\/[\w.-]{1,110}|history\/[a-zA-Z0-9-]{1,64}|api\/jobs\/[a-f0-9-]{36}|view)$/.test(
           endpoint,
@@ -131,15 +144,8 @@ export default defineConfig({
   ],
   server: {
     fs: {
-      deny: [
-        ".env",
-        ".env.*",
-        "**/.git/**",
-        "**/.local/**",
-        "**/.checks/**",
-        "*.{crt,pem}",
-      ],
+      deny: [".env", ".env.*", "**/.git/**", ...privateFolders, "*.{crt,pem}"],
     },
-    watch: { ignored: ["**/.local/**", "**/.checks/**"] },
+    watch: { ignored: privateFolders },
   },
 });

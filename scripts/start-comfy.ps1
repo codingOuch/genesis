@@ -33,7 +33,11 @@ try {
     )
     $process = Start-Process -FilePath $python -ArgumentList $runArgs -WorkingDirectory $homeDir -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $root 'service.log') -RedirectStandardError (Join-Path $root 'service.err.log')
 }
-finally { $env:HF_HUB_OFFLINE = $originalOffline }
+finally {
+    if ($null -eq $originalOffline) {
+        Remove-Item -LiteralPath Env:HF_HUB_OFFLINE -ErrorAction SilentlyContinue
+    } else { $env:HF_HUB_OFFLINE = $originalOffline }
+}
 Write-Host "Starting ComfyUI on http://127.0.0.1:$Port (PID $($process.Id))."
 Write-Host "Logs and video output under $root"
 for ($i = 0; $i -lt 90; $i++) {

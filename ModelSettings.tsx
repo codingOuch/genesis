@@ -7,7 +7,7 @@ import {
   type Settings,
 } from "./connection";
 import { patch, say } from "./world";
-type Status = { kind: "pending" | "ok" | "error"; text: string };
+type Status = { kind: "pending" | "ok" | "found" | "error"; text: string };
 export function ModelSettings() {
   const [draft, edit] = useState<Settings>({ ...config });
   const [status, report] = useState<Status | null>(null);
@@ -51,7 +51,7 @@ export function ModelSettings() {
         model: list.includes(draft.model) ? draft.model : list[0],
       });
       report({
-        kind: "ok",
+        kind: "found",
         text:
           "已发现 " + list.length + " 个本机模型，点击测试连接验证工具调用。",
       });
@@ -140,7 +140,7 @@ export function ModelSettings() {
       </p>
       {status && (
         <div role="status" className={"probe " + status.kind}>
-          {status.kind === "ok" ? (
+          {status.kind === "ok" || status.kind === "found" ? (
             <CheckCircle2 />
           ) : status.kind === "pending" ? (
             <LoaderCircle className="spin" />

@@ -54,13 +54,13 @@ import {
 import {
   provider,
   modes,
-  readTemplate,
   selectProvider,
   isCloud,
   type VideoSettings,
 } from "./video/providers";
 import { frameCount } from "./video/comfy";
 import { localOllama, releaseOllama } from "./connection";
+import { WorkflowFields } from "./WorkflowFields";
 import "./director.css";
 
 const fmt = (s: number) => s.toFixed(1) + "s";
@@ -210,29 +210,12 @@ function RenderPanel({ shot }: { shot?: Shot }) {
         </>
       )}
       {kind === "workflow" ? (
-        <>
-          <input
-            type="file"
-            accept=".json"
-            aria-label="导入 API 工作流"
-            disabled={busy}
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              try {
-                change({ template: readTemplate(await file.text()) });
-                setProbe("已导入 " + file.name);
-              } catch (err) {
-                change({ template: undefined });
-                setProbe((err as Error).message);
-              }
-            }}
-          />
-          <p>
-            仅导入可信的 API JSON。用 {"{{prompt}}"} 指定正向提示词，可绑定{" "}
-            {"{{first}}"}、{"{{last}}"} 或 {"{{video}}"}。
-          </p>
-        </>
+        <WorkflowFields
+          settings={settings}
+          disabled={busy || checking}
+          change={change}
+          notice={setProbe}
+        />
       ) : (
         <label>
           参考方式

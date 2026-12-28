@@ -17,7 +17,9 @@ for (const url of [base, endpoint]) {
     "This test is for local services only",
   );
 }
-const out = ".checks/live";
+const mode = process.env.GENESIS_REFERENCE_MODE || "motion";
+assert.ok(["motion", "pair", "reference", "frame"].includes(mode));
+const out = mode === "motion" ? ".checks/live" : ".checks/live-" + mode;
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
   channel: "chrome",
@@ -152,12 +154,18 @@ try {
       await page.getByLabel("视频模型", { exact: true }).inputValue(),
       "local",
     );
-    await page.getByLabel("参考方式").selectOption("motion");
+    await page.getByLabel("参考方式").selectOption(mode);
     await page
       .getByLabel("输入尺寸")
       .selectOption(process.env.GENESIS_SHORT_EDGE || "320");
     await button("检测视频模型").click();
-    await page.getByText(/已连接 · H3 Ref2VA/).waitFor();
+    await page
+      .getByText(
+        ["motion", "reference"].includes(mode)
+          ? /已连接 · H3 Ref2VA/
+          : /已连接 · H3 FL2VA/,
+      )
+      .waitFor();
     await button("生成视频").click();
     const job = page.locator(".job");
     await page
@@ -173,6 +181,22 @@ try {
     await page.waitForSelector("canvas[data-fps]");
     await open();
     await button("视频生成").click();
+    const steps = new Set();
+    page.on("console", (msg) => {
+      const line = msg.text();
+      if (line.startsWith("step:") && !steps.has(line)) {
+        steps.add(line);
+        console.log(line);
+      }
+    });
+    await page.evaluate(() => {
+      const job = document.querySelector(".job");
+      if (!job) return;
+      new MutationObserver(() => {
+        const stage = job.querySelector("div")?.firstChild?.textContent;
+        if (stage) console.info("step:" + stage);
+      }).observe(job, { subtree: true, childList: true, characterData: true });
+    });
     if (await page.getByTitle("继续查询").count())
       await page.getByTitle("继续查询").click();
     await page
@@ -201,6 +225,7 @@ try {
       ]),
     );
     await photo("rendered");
+    await writeFile(out + "/steps.txt", [...steps].join("\n"));
     const saved = page.waitForEvent("download");
     await page.locator(".clip a").first().click();
     await (await saved).saveAs(out + "/genesis-h3.mp4");

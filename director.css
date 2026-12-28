@@ -478,3 +478,54 @@
     width: 23px;
   }
 }
+
+.mapping {
+  border: 1px solid var(--line);
+  background: #12171c;
+  border-radius: 10px;
+  padding: 12px;
+  max-height: 320px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.mapping summary {
+  font-size: 12px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.mapping label,
+.mapping p {
+  margin: 11px 0 0;
+  overflow-wrap: anywhere;
+}
+.mapping select {
+  font-size: 12px;
+}
+.director .workflowFile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #252b34;
+  border: 1px dashed #ffffff40;
+  border-radius: 9px;
+  padding: 12px;
+  cursor: pointer;
+}
+.workflowFile span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.director .workflowFile input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.workflowFile:focus-within,
+.workflowFile:hover {
+  border-color: var(--accent);
+}

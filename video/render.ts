@@ -25,6 +25,14 @@ type RenderState = {
 };
 const storage = "genesis-video-jobs";
 const pending = "genesis-video-pending";
+const meta = "genesis-video-meta";
+let client = "";
+function clearPending() {
+  if (localStorage.getItem(pending) === jobs.getState().id) {
+    localStorage.removeItem(pending);
+    localStorage.removeItem(meta);
+  }
+}
 function stored(): Recent[] {
   try {
     return JSON.parse(localStorage.getItem(storage) ?? "[]")
@@ -35,10 +43,24 @@ function stored(): Recent[] {
   }
 }
 const prior = localStorage.getItem(pending) ?? "";
+let previousSettings = defaults,
+  previousStart = 0;
+if (prior)
+  try {
+    const saved = JSON.parse(localStorage.getItem(meta) ?? "null");
+    if (saved?.id === prior && /^genesis-[a-f0-9-]{36}$/.test(saved.client)) {
+      client = saved.client;
+      if (saved.kind === "workflow")
+        previousSettings = { ...defaults, kind: "workflow" };
+      if (Number.isFinite(saved.started)) previousStart = saved.started;
+    }
+  } catch {
+    /* Backward compatible with older task IDs. */
+  }
 export const jobs = create<RenderState>(() => ({
   stage: prior ? "paused" : "idle",
   message: prior ? "上次的本地任务可继续查询" : "",
-  started: 0,
+  started: previousStart,
   id: prior,
   recent: stored(),
   local: true,
@@ -48,12 +70,35 @@ export const jobs = create<RenderState>(() => ({
 export const updateJob = jobs.setState;
 let controller: AbortController | undefined;
 let selectedProvider: VideoProvider | undefined = prior
-  ? provider(defaults)
+  ? provider(previousSettings)
   : undefined;
 const report = (message: string) => updateJob({ message });
 async function monitor(api: VideoProvider, id: string, signal: AbortSignal) {
+  let stageText = "";
+  const stop =
+    client && api.watch
+      ? api.watch(id, client, (text) => {
+          if (!signal.aborted) {
+            stageText = text;
+            report(text);
+          }
+        })
+      : undefined;
+  try {
+    await poll(api, id, signal, () => stageText);
+  } finally {
+    stop?.();
+  }
+}
+async function poll(
+  api: VideoProvider,
+  id: string,
+  signal: AbortSignal,
+  detail: () => string,
+) {
   let hadStatus = !!api.status;
-  let failures = 0;
+  let failures = 0,
+    missing = 0;
   while (!signal.aborted) {
     let result;
     try {
@@ -85,7 +130,7 @@ async function monitor(api: VideoProvider, id: string, signal: AbortSignal) {
             recent.filter((r) => r.url.startsWith("/genesis-comfy/")),
           ),
         );
-        localStorage.removeItem(pending);
+        clearPending();
       }
       return;
     }
@@ -93,8 +138,17 @@ async function monitor(api: VideoProvider, id: string, signal: AbortSignal) {
       try {
         const status = await api.status!(id);
         if (signal.aborted) return;
+        missing = status === "missing" ? missing + 1 : 0;
+        if (missing >= 2) {
+          updateJob({
+            stage: "paused",
+            message: "找不到本机任务，可能已清除历史。请重试或选择不再跟踪。",
+          });
+          return;
+        }
         if (status === "pending") report("已排入 ComfyUI 队列");
-        else if (status === "in_progress") report("本机 GPU 正在生成视频");
+        else if (status === "in_progress")
+          report(detail() || "本机 GPU 正在生成视频");
         else if (["cancelled", "canceled", "failed"].includes(status)) {
           throw Error("视频任务已中止");
         }
@@ -112,7 +166,7 @@ function fail(e: unknown, signal: AbortSignal) {
     stage: "error",
     message: (e as Error).message?.slice(0, 200) || "视频生成失败",
   });
-  if (jobs.getState().local) localStorage.removeItem(pending);
+  if (jobs.getState().local) clearPending();
 }
 export async function resumeJob() {
   const { id, stage } = jobs.getState();
@@ -122,7 +176,7 @@ export async function resumeJob() {
   updateJob({
     stage: "rendering",
     message: "正在查询任务…",
-    started: Date.now(),
+    started: jobs.getState().started || Date.now(),
   });
   try {
     await monitor(selectedProvider, id, signal);
@@ -136,11 +190,17 @@ export async function stopJob() {
     try {
       await selectedProvider.cancel(id);
     } catch {
-      report("服务未能取消任务，仍会继续查询");
+      if (jobs.getState().stage === "rendering" && jobs.getState().id === id) {
+        controller?.abort();
+        updateJob({
+          stage: "paused",
+          message: "服务未确认取消，任务可能仍在运行。可继续查询。",
+        });
+      }
       return;
     }
-    if (jobs.getState().stage === "done") return;
-    localStorage.removeItem(pending);
+    if (jobs.getState().stage === "done" || jobs.getState().id !== id) return;
+    clearPending();
   }
   controller?.abort();
   if (!local && id) {
@@ -151,7 +211,7 @@ export async function stopJob() {
 }
 export function discardTracking() {
   controller?.abort();
-  localStorage.removeItem(pending);
+  clearPending();
   updateJob({ stage: "idle", id: "", message: "" });
 }
 export async function renderShot(shot: Shot, previewOnly = false) {
@@ -221,9 +281,22 @@ export async function renderShot(shot: Shot, previewOnly = false) {
       }
     if (version !== state().version) throw Error("世界已变更，请重新生成");
     signal.throwIfAborted();
-    const id = await api.submit(spec, media, signal, report);
+    const task = await api.submit(spec, media, signal, report);
     if (signal.aborted) return;
-    if (local) localStorage.setItem(pending, id);
+    const id = typeof task === "string" ? task : task.id;
+    client = typeof task === "string" ? "" : task.client;
+    if (local) {
+      localStorage.setItem(
+        meta,
+        JSON.stringify({
+          id,
+          client,
+          kind: settings.kind,
+          started: jobs.getState().started,
+        }),
+      );
+      localStorage.setItem(pending, id);
+    }
     updateJob({ id, stage: "rendering", message: "视频任务已提交" });
     await monitor(api, id, signal);
   } catch (e) {

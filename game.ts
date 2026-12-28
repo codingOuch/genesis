@@ -1,5 +1,5 @@
 import * as T from "three";
-import R from "@dimforge/rapier3d-compat";
+import type { RigidBody } from "@dimforge/rapier3d-compat";
 import { Art, asset } from "./art";
 import { height, type Entity } from "./land";
 import {
@@ -30,6 +30,7 @@ export function view() {
   keys.clear();
 }
 export async function start(canvas: HTMLCanvasElement) {
+  const loadPhysics = import("@dimforge/rapier3d-compat");
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -48,6 +49,7 @@ export async function start(canvas: HTMLCanvasElement) {
   }
   resize();
   window.addEventListener("resize", resize);
+  const { default: R } = await loadPhysics;
   await R.init();
   const physics = new R.World({ x: 0, y: -18, z: 0 }),
     control = physics.createCharacterController(0.025);
@@ -63,7 +65,7 @@ export async function start(canvas: HTMLCanvasElement) {
   );
   const tiles = new Map<
     string,
-    { signature: string; body: R.RigidBody; group: T.Group }
+    { signature: string; body: RigidBody; group: T.Group }
   >();
   let worker: Worker,
     building = false;
@@ -195,7 +197,7 @@ export async function start(canvas: HTMLCanvasElement) {
   type ObjectState = {
     e: Entity;
     g: T.Group;
-    b?: R.RigidBody;
+    b?: RigidBody;
     age: number;
     npc: boolean;
   };

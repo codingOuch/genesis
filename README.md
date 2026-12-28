@@ -79,7 +79,9 @@ npm run dev
 
 ### 接其他视频模型
 
-用「自定义 ComfyUI 工作流」导入自己信任的 **API 格式 JSON**。按模型的要求搭好节点，将正向提示词文本替换成 `{{prompt}}`。用 `LoadImage` 或 `LoadVideo` 绑定参考素材，最后接保存视频的输出节点。只有工作流显式引用的画面才会上传。请勿导入不受信任的工作流，ComfyUI 节点在本机运行。依赖自定义节点的工作流需自行启动装有这些节点的 ComfyUI。
+可以先试用仓库附带的 [H3 首尾帧模板](examples/minimax-h3-fl2va.json)。模板使用量化版 FL2VA、对应的 8 步 Turbo LoRA 和新版 SaveVideo 参数。若本机文件名不同，请改成 ComfyUI 节点列出的文件名，或直接使用内置自动发现模式。模板只包含节点及输入参数，不包含权重和素材。
+
+用「自定义 ComfyUI 工作流」导入自己信任的 **API 格式 JSON**。在「绑定工作流输入」里选择正向文本、首帧、尾帧或运镜视频，再按需映射尺寸、帧数和随机种子。留空的字段保留原值，导出模板可以复用绑定。也可预先将工作流里的正向提示词替换成 `{{prompt}}`。用 `LoadImage` 或 `LoadVideo` 绑定参考素材，最后接保存视频的输出节点。只有工作流显式引用的画面才会上传。请勿导入不受信任的工作流，ComfyUI 节点在本机运行。依赖自定义节点的工作流需自行启动装有这些节点的 ComfyUI。
 
 | 占位符 | 运行时值 |
 | --- | --- |
@@ -88,6 +90,7 @@ npm run dev
 | `{{video}}` | 自动上传的完整预演 MP4 路径 |
 | `{{width}}`、`{{height}}` | 选定的输入宽度和高度 |
 | `{{seconds}}`、`{{frames}}` | 整数秒数和 24 fps 的帧数 |
+| `{{h3frames}}` | 本机 H3 对齐时间步后的实际帧数 |
 | `{{seed}}` | 本次任务的整数随机种子 |
 
 数值占位符在 JSON 中用带引号的字符串表示，整个字段等于占位符时会保留数值类型。若目标模型有不同的帧数约束，请在工作流中换算，或在 `video/providers.ts` 实现 `VideoProvider`。该接口把输入素材、服务检测、提交、查询和取消分开，扩展时无需修改 3D 渲染逻辑。服务协议可参见 [ComfyUI](https://docs.comfy.org/development/comfyui-server/comms_routes)、[MiniMax V2](https://platform.minimax.io/docs/api-reference/video-generation-v2-create) 和 [万相 2.7](https://help.aliyun.com/zh/model-studio/image-to-video-general-api-reference)。
@@ -133,7 +136,7 @@ npm run test:film
 Remove-Item Env:GENESIS_COMFY_RENDER
 ```
 
-`test:live` 通过页面发送四条真实语言指令，验证场景变化、镜头和读档。`test:film` 使用确定的世界操作构图，启用上述环境变量后会实际提交本机 H3 Ref2VA 并在浏览器检查播放。在 `test:live` 时设置 `GENESIS_COMFY_RENDER=1` 可进一步从恢复的镜头生成视频，重新加载页面并验证成片。测试输出位于被忽略的 `.checks/`。
+`test:live` 通过页面发送四条真实语言指令，验证场景变化、镜头和读档。`test:film` 使用确定的世界操作构图，启用上述环境变量后会实际提交本机 H3 Ref2VA 并在浏览器检查播放。在 `test:live` 时设置 `GENESIS_COMFY_RENDER=1` 可进一步从恢复的镜头生成视频，重新加载页面并验证成片。用 `GENESIS_REFERENCE_MODE=pair` 改用首尾帧，用 `GENESIS_SHORT_EDGE=480` 调整短边分辨率。测试输出位于被忽略的 `.checks/`。
 
 ## 许可
 

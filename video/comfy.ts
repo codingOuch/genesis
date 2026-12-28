@@ -1,7 +1,11 @@
 // API-format graphs only. No local paths or workflow-specific node IDs are required.
 export type Graph = Record<
   string,
-  { class_type: string; inputs: Record<string, unknown> }
+  {
+    class_type: string;
+    inputs: Record<string, unknown>;
+    _meta?: { title?: string };
+  }
 >;
 export type H3Files = {
   model: string;
@@ -46,6 +50,13 @@ export class Comfy {
       if (response.status === 502 || response.status === 503)
         throw Error("无法连接本机 ComfyUI，请先启动服务并检查端口");
       const data = await response.json();
+      if (
+        route.startsWith("/api/jobs/") &&
+        response.status === 404 &&
+        data?.error === "Job not found" &&
+        !options.method
+      )
+        return { status: "missing" };
       if (!response.ok || data.error) {
         const details = Object.entries<any>(data.node_errors ?? {})
           .map(
@@ -160,7 +171,7 @@ export class Comfy {
     return [info.subfolder, info.name].filter(Boolean).join("/");
   }
   async submit(graph: Graph, signal?: AbortSignal): Promise<Task> {
-    const client = crypto.randomUUID();
+    const client = "genesis-" + crypto.randomUUID();
     const data = await this.json(
       "/prompt",
       {
@@ -179,11 +190,55 @@ export class Comfy {
     return data.status as string;
   }
   async cancel(id: string) {
-    await this.json("/api/jobs/" + encodeURIComponent(id) + "/cancel", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
+    const result = await this.json(
+      "/api/jobs/" + encodeURIComponent(id) + "/cancel",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      },
+    );
+    if (result.cancelled !== true) throw Error("服务没有确认取消此任务");
+  }
+  watch(
+    id: string,
+    client: string,
+    workflow: boolean,
+    report: (message: string) => void,
+  ) {
+    const events = new EventSource(
+      this.root +
+        "/progress/" +
+        encodeURIComponent(id) +
+        "?client=" +
+        encodeURIComponent(client),
+    );
+    const stages: Record<string, string> = {
+      "1": "加载 H3 扩散模型",
+      "2": "加载文本编码器",
+      "3": "载入视频 VAE",
+      "4": "加载加速权重",
+      "5": "读取参考素材",
+      "6": "读取尾帧",
+      "7": "编码提示词和参考素材",
+      "8": "初始化噪声",
+      "9": "配置提示词引导",
+      "10": "准备采样器",
+      "11": "计算采样计划",
+      "12": "H3 正在采样",
+      "13": "解码视频画面",
+      "14": "合成视频",
+      "15": "保存 MP4",
+      "16": "提取参考视频帧",
+    };
+    events.onmessage = (e) => {
+      const { node, value, max } = JSON.parse(e.data);
+      const label = (!workflow && stages[node]) || "执行工作流节点 " + node;
+      report(label + (max ? " · " + value + " / " + max : ""));
+    };
+    // Older ComfyUI versions can still use the independent history poll.
+    events.onerror = () => events.close();
+    return () => events.close();
   }
   async result(id: string, signal?: AbortSignal): Promise<JobResult | null> {
     const row = (

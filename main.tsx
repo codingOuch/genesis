@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Clapperboard,
@@ -28,10 +28,12 @@ import { start, view, keys } from "./game";
 import { create, cancel } from "./ai";
 import { config } from "./connection";
 import { ModelSettings } from "./ModelSettings";
-import { Director } from "./FilmPanel";
 import { film, showDirector } from "./director";
 import { jobs } from "./video/render";
 import "./style.css";
+const Director = lazy(async () => ({
+  default: (await import("./FilmPanel")).Director,
+}));
 function App() {
   const filming = film((s) => s.open);
   const job = jobs((s) => s.stage);
@@ -170,7 +172,11 @@ function App() {
           <kbd>Enter</kbd> 输入
         </small>
       </footer>
-      {filming && <Director />}
+      {filming && (
+        <Suspense fallback={<output>正在打开导演模式…</output>}>
+          <Director />
+        </Suspense>
+      )}
       {open && (
         <div
           className="overlay"

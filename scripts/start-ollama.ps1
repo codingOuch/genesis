@@ -51,7 +51,13 @@ try {
     $service = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -ArgumentList 'serve' -PassThru -RedirectStandardOutput (Join-Path $root 'ollama.log') -RedirectStandardError (Join-Path $root 'ollama.err.log')
 }
 finally {
-    foreach ($key in $old.Keys) { [Environment]::SetEnvironmentVariable($key,$old[$key],'Process') }
+    foreach ($key in $old.Keys) {
+        if ($null -eq $old[$key]) {
+            Remove-Item -LiteralPath ("Env:" + $key) -ErrorAction SilentlyContinue
+        } else {
+            [Environment]::SetEnvironmentVariable($key,$old[$key],'Process')
+        }
+    }
 }
 Write-Host "Starting Ollama on http://127.0.0.1:$Port/v1 (PID $($service.Id))."
 for ($i = 0; $i -lt 30; $i++) {

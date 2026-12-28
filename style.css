@@ -508,7 +508,8 @@ section .useLocal {
   height: 17px;
   flex: none;
 }
-.probe.ok {
+.probe.ok,
+.probe.found {
   background: #ecf9f4;
   color: #147558;
 }
