@@ -91,7 +91,7 @@ try {
   };
   await page.waitForTimeout(850);
   console.log("fps", await page.locator("canvas").getAttribute("data-fps"));
-  await page.screenshot({ path: "preview.jpg", quality: 94 });
+  await page.screenshot({ path: ".checks/preview.jpg", quality: 94 });
   await page.mouse.click(640, 360);
   await page.waitForFunction(() => !!document.pointerLockElement);
   await page.mouse.move(701, 399);

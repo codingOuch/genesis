@@ -1,0 +1,480 @@
+.filming > header,
+.filming > nav,
+.filming > .aim,
+.filming > footer,
+.filming > aside,
+.filming > .shade {
+  display: none;
+}
+.director {
+  --side: 344px;
+  --head: 63px;
+  --foot: 126px;
+  --accent: #f3d398;
+  --sub: #9ba8b6;
+  --line: #ffffff16;
+  --panel: #1b2027;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: #edf1f4;
+  font-size: 13px;
+}
+.filmTop,
+.filmBar,
+.filmSide {
+  position: absolute;
+  pointer-events: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.filmTop,
+.filmActions,
+.pair,
+.filmTabs,
+.motionList,
+.job,
+.filmTop strong,
+.director h4,
+.clip a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.filmTop {
+  inset: 0 0 auto;
+  height: var(--head);
+  padding: 0 17px;
+  gap: 24px;
+}
+.filmTop strong {
+  font-weight: 500;
+  color: var(--accent);
+  letter-spacing: 2px;
+}
+.filmTop .filmActions {
+  margin-left: auto;
+}
+.director button,
+.director select,
+.director input:not([type="range"]),
+.director textarea {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+  height: 35px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: #ffffff08;
+  backdrop-filter: none;
+  border: 1px solid #ffffff1a;
+  font-size: 13px;
+  color: inherit;
+  outline: none;
+  transition: 0.16s;
+}
+.director button svg,
+.director svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.director button:hover:not(:disabled),
+.director button:focus-visible,
+.director input:focus,
+.director select:focus,
+.director textarea:focus {
+  background: #ffffff12;
+  border-color: #ffffff44;
+  transform: none;
+}
+.director .selected {
+  background: #f7d69914;
+  color: var(--accent);
+  border-color: #efca8644;
+}
+.director .primary {
+  background: var(--accent);
+  color: #282522;
+  font-weight: 600;
+}
+.director .primary:hover:not(:disabled) {
+  background: #ffe4ad;
+}
+.director button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.filmStage {
+  inset: calc(var(--head) + 16px) calc(var(--side) + 18px)
+    calc(var(--foot) + 16px) 18px;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+#finder {
+  width: min(100cqw, calc(100cqh * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  box-shadow: 0 0 0 1px #ffffff15;
+  position: relative;
+}
+#finder i {
+  width: 17px;
+  height: 17px;
+  border: solid #ffffffbd;
+  border-width: 2px 0 0 2px;
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+#finder i:nth-child(even) {
+  left: auto;
+  right: 10px;
+  border-width: 2px 2px 0 0;
+}
+#finder i:nth-child(3),
+#finder i:nth-child(4) {
+  top: auto;
+  bottom: 10px;
+  transform: scaleY(-1);
+}
+.filmBar {
+  inset: auto var(--side) 0 0;
+  height: var(--foot);
+  padding: 16px 22px;
+}
+.filmBar .pin {
+  margin-left: auto;
+}
+.filmBar span {
+  font: 13px Consolas;
+  color: #ccd4df;
+  margin-left: 7px;
+}
+.transport {
+  position: relative;
+  margin: 24px 8px 0;
+  height: 23px;
+}
+.director input[type="range"] {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 4px;
+  background: #545e69;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  outline: none;
+  accent-color: var(--accent);
+  padding: 0;
+  margin: 15px 0;
+}
+.transport input[type="range"] {
+  margin: 0;
+  height: 9px;
+  background:
+    repeating-linear-gradient(
+      to right,
+      #56606e 0,
+      #56606e 1px,
+      transparent 1px,
+      transparent 2%
+    ),
+    #343c47;
+}
+.director input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  border-radius: 12px;
+  cursor: grab;
+}
+.transport input[type="range"]::-webkit-slider-thumb {
+  height: 31px;
+  width: 3px;
+  border-radius: 0;
+}
+.transport button {
+  position: absolute;
+  top: 19px;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%) rotate(45deg);
+  border-radius: 2px;
+  padding: 0;
+  background: var(--accent);
+}
+.transport button:hover:not(:disabled) {
+  transform: translate(-50%) rotate(45deg) scale(1.25);
+  background: white;
+}
+.filmSide {
+  inset: var(--head) 0 0 auto;
+  width: var(--side);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #475567 transparent;
+  overscroll-behavior: contain;
+}
+.filmTabs {
+  padding: 13px 16px;
+  background: var(--panel);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
+}
+.filmTabs button,
+.pair > * {
+  flex: 1;
+}
+.filmControls {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 16px 18px 24px;
+}
+.director h4 {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  margin: 3px 0;
+  color: #e4e9f1;
+  justify-content: space-between;
+}
+.director h4 button {
+  height: 26px;
+  padding: 0 6px;
+}
+.director .wide,
+.director select,
+.director input:not([type="range"]),
+.director textarea {
+  width: 100%;
+}
+.director textarea {
+  display: block;
+  font: inherit;
+  line-height: 1.6;
+  padding: 10px 12px;
+  min-height: 88px;
+  height: 98px;
+  resize: vertical;
+  user-select: text;
+}
+.director select {
+  cursor: pointer;
+  padding-right: 6px;
+  background: #252b34;
+}
+.director label {
+  color: #cbd3df;
+  font-size: 12px;
+  display: block;
+  margin: 0;
+  min-width: 0;
+}
+.director label select {
+  color: #edf1f4;
+  margin-top: 6px;
+}
+.director input[type="file"] {
+  padding: 6px;
+}
+.director input[type="file"]::file-selector-button {
+  background: #3b4552;
+  border: 0;
+  color: #fff;
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+.director p,
+.filmNote {
+  margin: 0;
+  color: var(--sub);
+  line-height: 1.7;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.shotList {
+  display: grid;
+  gap: 6px;
+  max-height: 148px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.shotList button {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 12px;
+  font-size: 12px;
+}
+.shotList b {
+  font: 13px Consolas;
+  opacity: 0.7;
+}
+.shotList span {
+  margin-left: auto;
+}
+.motionList {
+  display: flex;
+  gap: 5px;
+}
+.motionList button {
+  padding: 0;
+  flex: 1;
+  font-size: 12px;
+}
+.job,
+.directorTip,
+.filmNote {
+  background: #2a333e;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  color: #d1deec;
+}
+.job.done {
+  color: #9fddba;
+}
+.job.error {
+  color: #ffb9a8;
+}
+.job button {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 7px;
+  flex-shrink: 0;
+}
+.job b {
+  font-weight: 400;
+  color: var(--sub);
+}
+.job small {
+  margin: 2px 0 0;
+  justify-content: flex-start;
+  color: var(--sub);
+}
+.filmBar .job,
+.directorTip {
+  position: absolute;
+  bottom: calc(100% + 24px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  background: #1d2632eb;
+  box-shadow: 0 3px 14px #0002;
+}
+.clip video {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  background: #101318;
+  border-radius: 10px;
+}
+.clip a {
+  font-size: 12px;
+  display: flex;
+  margin: 8px 0 0;
+  color: var(--accent);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1060px) {
+  .director {
+    --side: 296px;
+  }
+  .filmBar {
+    padding: 15px 12px;
+  }
+  .director button {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .filmTop {
+    gap: 12px;
+  }
+  .filmBar .filmActions {
+    gap: 6px;
+  }
+  .director .transport button {
+    padding: 0;
+  }
+}
+@media (max-width: 780px) {
+  .director {
+    --head: 53px;
+    --side: 100%;
+    --foot: 100px;
+    --bottom: 45%;
+  }
+  .filmSide {
+    inset: auto 0 0;
+    height: var(--bottom);
+  }
+  .filmBar {
+    inset: auto 0 var(--bottom);
+  }
+  .filmStage {
+    inset: calc(var(--head) + 6px) 10px calc(var(--bottom) + var(--foot) + 6px);
+  }
+  .filmTop strong {
+    display: none;
+  }
+  .filmBar span {
+    font-size: 11px;
+    margin: 0;
+  }
+  .filmTop,
+  .filmBar {
+    padding: 6px 10px;
+  }
+  .filmBar .filmActions {
+    gap: 4px;
+  }
+  .director .filmActions button {
+    padding: 0 6px;
+  }
+  .filmTabs {
+    padding: 7px 12px;
+  }
+  .filmControls {
+    padding: 10px 15px;
+  }
+  .transport {
+    margin-top: 16px;
+  }
+}
+@media (max-width: 420px) {
+  .filmActions svg {
+    display: none;
+  }
+  .filmActions button[title="播放运镜"] svg,
+  .filmActions button[title="暂停"] svg,
+  .filmActions button[title="回到开头"] svg {
+    display: block;
+  }
+  .studio nav {
+    gap: 4px;
+    right: 9px;
+  }
+  .studio nav button {
+    width: 35px;
+    height: 35px;
+  }
+  .studio header {
+    font-size: 13px;
+    top: 24px;
+  }
+  .studio header > svg {
+    width: 23px;
+  }
+}

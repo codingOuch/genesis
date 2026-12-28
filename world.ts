@@ -2,12 +2,14 @@ import { create } from "zustand";
 import Ajv from "ajv";
 import { get, set } from "idb-keyval";
 import { random, height, type Entity, type Land } from "./land";
+import { planShot, reframe, type Shot } from "./cinema";
 export const poses = new Map<string, { x: number; z: number; yaw: number }>();
 const spawn = { x: 0, z: 24, y: 1.9, yaw: 0, pitch: 0 };
 export const player = { ...spawn };
 type Rule = { trigger: string; interval: number; weather: string };
 export type World = Land & {
   entities: Entity[];
+  shots?: Shot[];
   time: number;
   weather: string;
   season: string;
@@ -24,6 +26,7 @@ const base: World = {
   blank: true,
   edits: [],
   entities: [],
+  shots: [],
   time: 8.5,
   weather: "clear",
   season: "summer",
@@ -89,6 +92,13 @@ const specs: Record<string, any> = {
     yaw: num(-360, 360),
   },
   generateForest: { ...size, count, scale },
+  createShot: {
+    id,
+    motion: choice("orbit push pull crane locked"),
+    seconds: { type: "integer", minimum: 2, maximum: 15 },
+    ratio: choice("16:9 9:16 1:1"),
+    prompt: { type: "string", minLength: 1, maxLength: 800 },
+  },
   modifyEntity: { id, scale },
   scaleEntity: { id, factor: num(0.1, 10) },
   surroundEntity: { id, kind: choice("river"), clearance: num(4, 28) },
@@ -112,6 +122,8 @@ const specs: Record<string, any> = {
   queryWorld: { ...pos },
 };
 const descriptions: Record<string, string> = {
+  createShot:
+    "Stage a camera shot of the entity with this ID, or id=focus for the last created object. Creates an editable 3D camera path only. No rendering or payment. Default 5 seconds, 16:9. Include a short visual video prompt.",
   generateTerrain:
     "Edit a circular area. River is a moat centered here. Mountain adds height. Cave creates a walkable rock tunnel.",
   sculptTerrain:
@@ -295,6 +307,27 @@ export function run(ops: Op[], source = state().world, apply = true) {
       case "generateForest":
         result = add("forest");
         break;
+      case "createShot": {
+        const subject = w.entities.find(
+          (e) => e.id === (id === "focus" ? w.focus : id),
+        );
+        if (!subject) throw Error("请先指定片场中的拍摄对象");
+        const shot = {
+          id: "shot" + ++w.seq,
+          ...planShot(
+            w,
+            { ...subject, ...poses.get(subject.id) },
+            a.motion,
+            a.seconds,
+            a.ratio,
+            a.prompt,
+          ),
+        };
+        w.shots = [...(w.shots ?? []), shot];
+        w.focus = subject.id;
+        result = shot.id;
+        break;
+      }
       case "surroundEntity": {
         const target = w.entities.find((e) => e.id === id);
         if (!target) throw Error("找不到 " + id);
@@ -358,7 +391,25 @@ export function run(ops: Op[], source = state().world, apply = true) {
     results.push(result);
   }
   if (
+    w.shots?.length &&
+    (source.entities !== w.entities || source.edits !== w.edits)
+  ) {
+    w.shots = w.shots.map((shot) => {
+      if (!shot.target) return shot;
+      const subject = w.entities.find((e) => e.id === shot.target);
+      // Keep a removed subject's last composition available as a manual shot.
+      if (!subject) return { ...shot, target: undefined, motion: "custom" };
+      if (
+        subject === source.entities.find((e) => e.id === shot.target) &&
+        w.edits === source.edits
+      )
+        return shot;
+      return reframe(w, shot);
+    });
+  }
+  if (
     w.entities.length > 750 ||
+    (w.shots?.length ?? 0) > 32 ||
     w.rules.length > 32 ||
     w.edits.length > 120 ||
     w.entities.reduce(
@@ -370,6 +421,10 @@ export function run(ops: Op[], source = state().world, apply = true) {
     throw Error("已达到世界容量上限");
   if (apply && ops.some((o) => o.name !== "queryWorld")) commit(w);
   return { world: w, results };
+}
+export function editShots(shots: Shot[]) {
+  if (shots.length > 32) throw Error("每个世界最多保存 32 个镜头");
+  commit({ ...state().world, shots });
 }
 export async function save() {
   try {

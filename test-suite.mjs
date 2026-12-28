@@ -9,9 +9,15 @@ const server = await createServer({
 try {
   await server.listen();
   const endpoint = server.resolvedUrls.local[0].replace(/\/$/, "");
-  for (const filename of ["smoke.mjs", "connection.test.mjs", "flow.mjs"]) {
+  for (const filename of [
+    "smoke.mjs",
+    "connection.test.mjs",
+    "flow.mjs",
+    "film.test.mjs",
+    "video.test.mjs",
+  ]) {
     const test = spawn(process.execPath, [filename], {
-      env: { ...process.env, GENESIS_URL: endpoint },
+      env: { ...process.env, GENESIS_URL: endpoint, GENESIS_COMFY_RENDER: "0" },
       stdio: "inherit",
     });
     const exitCode = await new Promise((resolve, reject) => {

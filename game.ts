@@ -15,6 +15,14 @@ import {
   footprint,
 } from "./world";
 import { atmosphere } from "./sky";
+import {
+  advance,
+  bindStage,
+  closeDirector,
+  display,
+  film,
+  updateFilm,
+} from "./director";
 export const keys = new Set<string>();
 export function view() {
   patch({ god: !state().god });
@@ -351,6 +359,11 @@ export async function start(canvas: HTMLCanvasElement) {
       frame(a.world.focus !== b.world.focus);
   });
   const input = document.querySelector("input")!;
+  const typing = () =>
+    document.activeElement?.matches("input,textarea,select") ?? false;
+  film.subscribe((s, b) => {
+    if (s.open !== b.open || s.viewing !== b.viewing) keys.clear();
+  });
   function interact() {
     for (const { e, g, npc } of live.values())
       if (npc && Math.hypot(p.x - g.position.x, p.z - g.position.z) < 4) {
@@ -363,14 +376,18 @@ export async function start(canvas: HTMLCanvasElement) {
   }
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (film.getState().open) {
+        closeDirector();
+        return;
+      }
       input.blur();
       patch({ config: false });
       keys.clear();
       return;
     }
-    if (document.activeElement instanceof HTMLInputElement || state().config)
-      return;
+    if (typing() || state().config) return;
     if (e.code === "Enter" || e.code === "Slash") {
+      if (film.getState().open) return;
       e.preventDefault();
       document.exitPointerLock();
       input.focus();
@@ -385,6 +402,11 @@ export async function start(canvas: HTMLCanvasElement) {
       return;
     }
     if (e.code === "KeyV") view();
+    if (
+      film.getState().open &&
+      ["KeyW", "KeyA", "KeyS", "KeyD", "KeyV", "KeyQ", "Space"].includes(e.code)
+    )
+      updateFilm({ playing: false, viewing: false });
     if (e.code === "KeyF") {
       run([{ name: "setPlayerAbility", args: { fly: !state().world.fly } }]);
       say(state().world.fly ? "飞行开启 · 空格上升 / Q 下降" : "飞行已关闭");
@@ -396,6 +418,10 @@ export async function start(canvas: HTMLCanvasElement) {
   window.addEventListener("blur", () => keys.clear());
   canvas.onclick = () => {
     input.blur();
+    if (film.getState().open) {
+      updateFilm({ playing: false, viewing: false });
+      return;
+    }
     canvas.requestPointerLock()?.catch(() => say("拖动鼠标调整视角"));
   };
   window.addEventListener("mousemove", (e) => {
@@ -403,6 +429,8 @@ export async function start(canvas: HTMLCanvasElement) {
       document.pointerLockElement === canvas ||
       (e.buttons === 1 && e.target === canvas)
     ) {
+      if (film.getState().viewing)
+        updateFilm({ viewing: false, playing: false });
       p.yaw -= e.movementX * 0.0024;
       pitchTarget = undefined;
       if (state().god)
@@ -424,20 +452,29 @@ export async function start(canvas: HTMLCanvasElement) {
     t = 0,
     frames = 0,
     prev = 0;
+  let delta = 0;
+  bindStage(renderer, scene, (camera, at) => {
+    const w = state().world;
+    sky(
+      camera,
+      w.time,
+      w.weather,
+      at ?? t,
+      at === undefined ? delta : 0,
+      !!w.blank,
+    );
+  });
   function loop(now: number) {
     requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (building) return;
     t += dt;
+    delta = dt;
+    advance(dt);
     tick(dt, t);
     const { world: w, god, config } = state();
-    const down = (k: string) =>
-      Number(
-        !config &&
-          !(document.activeElement instanceof HTMLInputElement) &&
-          keys.has(k),
-      );
+    const down = (k: string) => Number(!config && !typing() && keys.has(k));
     const fly = w.fly || god,
       speed = w.speed * (down("ShiftLeft") ? 2 : 1) * (fly ? 2 : 1);
     const move = new T.Vector3(
@@ -513,8 +550,7 @@ export async function start(canvas: HTMLCanvasElement) {
           ? 3 + 0.5 * Math.sin(phase)
           : 0.055 * Math.abs(Math.sin(phase * 16)));
     }
-    sky(cam, w.time, w.weather, t, dt, !!w.blank);
-    renderer.render(scene, cam);
+    display(cam);
     frames++;
     if (now - prev > 500) {
       document.getElementById("coords")!.textContent = [p.x, p.y, p.z]

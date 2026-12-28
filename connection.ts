@@ -44,6 +44,48 @@ export function applySettings(settings: Settings) {
   localStorage.setItem("genURL", next.url);
   localStorage.setItem("genModel", next.model);
 }
+export function localOllama() {
+  return (
+    !config.key &&
+    /^http:\/\/(?:localhost|127\.0\.0\.1):11434\/v1$/.test(config.url)
+  );
+}
+// Explicit UI action for single-GPU setups. Never send a service credential or
+// ask the server to unload a model other than the one selected for this scene.
+export async function releaseOllama() {
+  if (!localOllama()) throw Error("请先接入本机 Ollama");
+  const root = new URL(config.url).origin;
+  const model = config.model;
+  const request: RequestInit = {
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(20000),
+  };
+  const loaded = async () => {
+    const r = await fetch(root + "/api/ps", request);
+    if (!r.ok) throw Error();
+    const { models } = await r.json();
+    return models.some((m: { name: string; model: string }) =>
+      [model, model + ":latest"].some(
+        (name) => m.name === name || m.model === name,
+      ),
+    );
+  };
+  if (!(await loaded())) return "当前语言模型未占用显存";
+  const r = await fetch(root + "/api/generate", {
+    ...request,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model, keep_alive: 0, stream: false }),
+  });
+  if (!r.ok) throw Error();
+  for (let i = 0; i < 24; i++) {
+    if (!(await loaded())) return "已卸载本机语言模型，下次输入时会重新加载";
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw Error("Ollama 仍在运行当前模型");
+}
 
 export type ToolCall = {
   id: string;
@@ -90,7 +132,11 @@ export async function request(options: RequestOptions): Promise<Answer> {
   const { signal, messages, progress, probe } = options;
   const id = JSON.stringify([url, model]);
   let { strict, stream } = profiles.get(id) ?? { strict: true, stream: true };
-  const deadline = AbortSignal.timeout(probe ? 45000 : 105000);
+  // A local service may have to load the entire model before its first token.
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(
+    new URL(url).hostname,
+  );
+  const deadline = AbortSignal.timeout(local ? 240000 : probe ? 45000 : 105000);
   const combined = AbortSignal.any([signal, deadline]);
   for (;;) {
     const list = probe ? probeTools : tools;

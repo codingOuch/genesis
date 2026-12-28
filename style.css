@@ -484,6 +484,15 @@ section label input::placeholder {
   font-size: 14px;
   gap: 7px;
 }
+section .useLocal {
+  float: right;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #315473;
+  background: #eaf1f6;
+}
 .probe {
   margin: 11px 0;
   font-size: 13px;

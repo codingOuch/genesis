@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Clapperboard,
   Sun,
   CloudSnow,
   CloudRain,
@@ -27,8 +28,13 @@ import { start, view, keys } from "./game";
 import { create, cancel } from "./ai";
 import { config } from "./connection";
 import { ModelSettings } from "./ModelSettings";
+import { Director } from "./FilmPanel";
+import { film, showDirector } from "./director";
+import { jobs } from "./video/render";
 import "./style.css";
 function App() {
+  const filming = film((s) => s.open);
+  const job = jobs((s) => s.stage);
   const { world: w, msg, busy, ready, god, config: open } = ui();
   const [line, write] = useState("");
   useEffect(() => {
@@ -71,7 +77,7 @@ function App() {
   };
   return (
     <div
-      className={w.blank ? "studio" : "valley"}
+      className={(w.blank ? "studio" : "valley") + (filming ? " filming" : "")}
       onClick={(e) => {
         if (e.target instanceof Element) e.target.closest("button")?.blur();
       }}
@@ -100,6 +106,17 @@ function App() {
         </span>
       </header>
       <nav>
+        <button
+          title="导演模式"
+          aria-label="导演模式"
+          onClick={() => showDirector()}
+        >
+          {job === "rendering" || job === "preparing" ? (
+            <LoaderCircle className="spin" />
+          ) : (
+            <Clapperboard />
+          )}
+        </button>
         {[
           [god ? "第一人称 V" : "上帝视角 V", god ? Eye : ScanEye, view],
           ["保存世界", Save, save],
@@ -153,6 +170,7 @@ function App() {
           <kbd>Enter</kbd> 输入
         </small>
       </footer>
+      {filming && <Director />}
       {open && (
         <div
           className="overlay"

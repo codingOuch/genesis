@@ -1,9 +1,11 @@
 {
   "name": "genesis",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Genesis low-poly sandbox",
   "scripts": {
     "test": "node test-suite.mjs",
+    "test:live": "node live.test.mjs",
+    "test:film": "node film.test.mjs",
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview"
@@ -17,6 +19,7 @@
     "ajv": "^8.21.0",
     "idb-keyval": "^6.3.0",
     "lucide-react": "^1.96.0",
+    "mediabunny": "^1.66.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0",

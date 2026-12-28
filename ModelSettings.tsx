@@ -11,14 +11,60 @@ type Status = { kind: "pending" | "ok" | "error"; text: string };
 export function ModelSettings() {
   const [draft, edit] = useState<Settings>({ ...config });
   const [status, report] = useState<Status | null>(null);
+  const [models, setModels] = useState<string[]>([]);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const change = (key: keyof Settings, value: string) => {
     pending.current?.abort();
     pending.current = null;
     report(null);
-    edit({ ...draft, [key]: value });
+    if (key === "url") setModels([]);
+    edit({ ...draft, [key]: value, ...(key === "url" ? { key: "" } : {}) });
   };
+  async function useLocal() {
+    pending.current?.abort();
+    const ctrl = new AbortController();
+    pending.current = ctrl;
+    const url = "http://127.0.0.1:11434/v1";
+    edit({ url, key: "", model: "" });
+    setModels([]);
+    report({ kind: "pending", text: "正在读取本机模型列表…" });
+    try {
+      const r = await fetch(url + "/models", {
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(6500)]),
+      });
+      if (!r.ok) throw Error();
+      const list: string[] = (await r.json()).data
+        .map((m: { id: string }) => m.id)
+        .filter((s: unknown) => typeof s === "string" && s.length > 0);
+      if (ctrl.signal.aborted) return;
+      setModels(list);
+      if (!list.length) {
+        report({ kind: "error", text: "本机服务尚未安装模型" });
+        return;
+      }
+      edit({
+        url,
+        key: "",
+        model: list.includes(draft.model) ? draft.model : list[0],
+      });
+      report({
+        kind: "ok",
+        text:
+          "已发现 " + list.length + " 个本机模型，点击测试连接验证工具调用。",
+      });
+    } catch {
+      if (!ctrl.signal.aborted)
+        report({
+          kind: "error",
+          text: "未连接到本机 Ollama，请启动服务或调整端口",
+        });
+    } finally {
+      if (pending.current === ctrl) pending.current = null;
+    }
+  }
   const test = async () => {
     if (pending.current) {
       pending.current.abort();
@@ -52,13 +98,23 @@ export function ModelSettings() {
   }
   return (
     <div className="model">
-      <h3>模型连接</h3>
+      <h3>
+        模型连接
+        <button
+          className="useLocal"
+          onClick={useLocal}
+          disabled={!!pending.current}
+        >
+          本机 Ollama
+        </button>
+      </h3>
       {(["url", "model", "key"] as const).map((k, i) => (
         <label key={k}>
           {["Base URL", "Model", "API Key"][i]}
           {i === 2 && <span>仅当前页面有效</span>}
           <input
             type={i === 2 ? "password" : "text"}
+            list={k === "model" && models.length ? "localModels" : undefined}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -74,6 +130,11 @@ export function ModelSettings() {
           />
         </label>
       ))}
+      <datalist id="localModels">
+        {models.map((id) => (
+          <option key={id} value={id} />
+        ))}
+      </datalist>
       <p>
         测试仅验证只读工具调用，可能消耗少量额度。创世时，指令和世界状态会发送至所填服务。
       </p>

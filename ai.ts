@@ -28,6 +28,7 @@ const labels: Record<string, string> = {
   sculptTerrain: "调整地形",
   generateStructure: "建造建筑",
   generateForest: "生成森林",
+  createShot: "规划镜头",
   spawnEntity: "生成对象",
   modifyEntity: "调整大小",
   scaleEntity: "缩放对象",
@@ -94,6 +95,13 @@ export function worldContext(w: World) {
       ...w,
       entities: nearby.slice(0, 75),
       totalEntities: nearby.length,
+      shots: w.shots?.map(({ id, target, motion, ratio, seconds }) => ({
+        id,
+        target,
+        motion,
+        ratio,
+        seconds,
+      })),
     },
     ...(heights.length
       ? { heightRowsZThenXFromMinus90Step15: heights }
@@ -104,10 +112,13 @@ const instructions = `You are Genesis, an in-game world builder. Read user inten
 Space is in meters. X east, Z south. Y is up; water level 0. Coordinates must lie in [-92,92]. Use the suggestedFront coordinates for unspecified placement, large for castles. Keep the whole footprint within the map and away from the player. Yaw is in degrees, 0 faces south. Default scale 1. A castle at scale 1 has radius 10 and height 24. Bridges and roads span 16 along X.
 Use real IDs, never generate another object to modify one. Focus is the most recently affected object. Resolve pronouns and relative instructions from the latest state and recent successful operations. For water surrounding an existing object use surroundEntity with its ID, clearance 6 unless specified. This river follows its target automatically. For relative size use scaleEntity on that ID, factor 2 doubles all linear dimensions; use modifyEntity only for absolute scale. Do not add extra objects, scenery, or effects unless requested.
 Return independent operations together in a single response. Only if you need intermediate results call queryWorld as the last tool and you will receive results and be able to continue. Do not repeat planned operations. A tool response is already staged. Preserve unrelated values for physics changes. Use wander for roaming creatures. Use a day cycle for sunrise/sunset rules.
+For requested camera movement, use createShot with the subject's exact ID. If creating a subject then filming it, use id "focus". A shot is a preview. Never claim you rendered a video. Do not stage a camera unless asked.
 State (authoritative; current state overrides older actions): `;
 
 export function describe(op: Op, result: any) {
   const a = op.args;
+  if (op.name === "createShot")
+    return "镜头 " + result + " · " + a.seconds + " 秒";
   if (op.name === "generateStructure")
     return (
       (a.kind === "castle" ? "城堡" : labels[op.name]) +
